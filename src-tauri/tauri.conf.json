@@ -32,7 +32,7 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
-    "shortDescription": "Audio mixer and game clips",
+    "shortDescription": "Audio mixer and game clipper",
     "homepage": "https://github.com/shybruh/bareline",
     "windows": {
       "nsis": {

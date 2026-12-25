@@ -8,7 +8,7 @@
 <h1 align="center">Bareline</h1>
 
 <p align="center">
-  Audio mixer and game clips for Windows, in one small app.<br>
+  Audio mixer and game clipper for Windows, in one small app.<br>
   <a href="https://github.com/shybruh/bareline/releases/latest/download/Bareline-setup.exe"><b>Installer</b></a>
   ·
   <a href="https://github.com/shybruh/bareline/releases/latest/download/Bareline-portable.exe"><b>Portable</b></a>

@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.3] - 2026-12-26
 
 ### Clips
 - Around 300 popular games are known by name, so they are found right away wherever they are installed

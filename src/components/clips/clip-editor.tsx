@@ -2,7 +2,6 @@ import { memo, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeft,
   ChevronsRightLeft,
-  Crosshair,
   GripVertical,
   Maximize2,
   Minimize2,
@@ -52,6 +51,7 @@ import {
 import { PEAKS, useFilm, useSound, type Peaks } from "@/lib/player"
 import { cn } from "@/lib/utils"
 import { ExportMenu } from "./export-menu"
+import { KillIcon, killName } from "./kill-icon"
 import { Scene } from "./scene"
 
 const NAMES: Record<ChannelId, string> = {
@@ -228,11 +228,14 @@ const drafts = new Map<string, Draft>()
 
 export function ClipEditor({
   clip,
+  startAt,
   onBack,
   onRename,
   exportClip,
 }: {
   clip: Clip
+  /** In seconds. */
+  startAt: number
   onBack: () => void
   onRename: (t: string) => void
   exportClip: ExportClip
@@ -243,7 +246,7 @@ export function ClipEditor({
   )
   const [history, setHistory] = useState<Segment[][]>(draft?.history ?? [])
   const [selected, setSelected] = useState<number | null>(null)
-  const [time, setTime] = useState(0)
+  const [time, setTime] = useState(startAt)
   const [playing, setPlaying] = useState(false)
   const [pad, setPad] = useState(draft?.pad ?? [3, 2])
   const [auto, setAuto] = useState(draft?.auto ?? false)
@@ -895,12 +898,12 @@ export function ClipEditor({
                     key={k}
                     type="button"
                     data-gap
-                    aria-label={`Go to kill at ${fmtTime(k, true)}`}
+                    aria-label={`Go to ${killName(clip)} at ${fmtTime(k, true)}`}
                     onClick={() => seek(Math.max(0, k - 1))}
                     className="pointer-events-auto absolute top-1/2 grid size-5 -translate-1/2 place-items-center rounded-full bg-foreground text-background shadow-md outline-none hover:scale-110 focus-visible:ring-3 focus-visible:ring-ring/60"
                     style={{ left: pct(place(k)!) }}
                   >
-                    <Crosshair className="size-3" />
+                    <KillIcon of={clip} className="size-3.5" />
                   </button>
                 ))}
             </div>

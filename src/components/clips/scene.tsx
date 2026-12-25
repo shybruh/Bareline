@@ -1,15 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { Clip } from "@/lib/mock"
+import { moments, usePreviews } from "@/lib/previews"
+import { cn } from "@/lib/utils"
 
-/** A picture of the clip. */
-export function Scene({ clip, className }: { clip: Clip; className?: string }) {
+/** A picture of the clip. With `playing` it goes through a few of them, or
+ * stays at the one closest to `at`. */
+export function Scene({
+  clip,
+  className,
+  playing = false,
+  at = null,
+}: {
+  clip: Clip
+  className?: string
+  playing?: boolean
+  at?: number | null
+}) {
   if (!clip.src) return <Drawing clip={clip} className={className} />
-  return <Still clip={clip} className={className} />
+  return <Stills clip={clip} className={className} playing={playing} at={at} />
 }
 
-/** One picture of the video. Only a few dozen videos can be open at a time, so
- * those far off screen aren't. */
-function Still({ clip, className }: { clip: Clip; className?: string }) {
+/** How long each picture stays. */
+const STAY = 1000
+
+function Stills({
+  clip,
+  className,
+  playing,
+  at,
+}: {
+  clip: Clip
+  className?: string
+  playing: boolean
+  at: number | null
+}) {
   const box = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   useEffect(() => {
@@ -21,34 +45,43 @@ function Still({ clip, className }: { clip: Clip; className?: string }) {
     seen.observe(box.current!)
     return () => seen.disconnect()
   }, [])
-  // The start is often a menu or a loading screen.
-  const at = clip.kills.length
-    ? Math.max(0, clip.kills[0] - 0.2)
-    : Math.min(clip.length / 4, 60)
-  const src = `${clip.src}#t=${at.toFixed(1)}`
-  // A removed video would keep loading until it is cleaned up. Set here, as it
-  // is also let go, and wanted again, when the user goes to another page.
-  const load = useCallback(
-    (v: HTMLVideoElement) => {
-      v.src = src
-      return () => {
-        v.removeAttribute("src")
-        v.load()
-      }
-    },
-    [src]
-  )
+  const pictures = usePreviews(clip, near, playing)
+  const cover = moments(clip)[0]
+  const ready = [...pictures.keys()].sort((a, b) => a - b)
+
+  const [step, setStep] = useState(0)
+  const moving = playing && at === null && ready.length > 1
+  useEffect(() => {
+    if (!moving) return
+    const timer = setInterval(() => setStep((n) => n + 1), STAY)
+    return () => {
+      clearInterval(timer)
+      setStep(0)
+    }
+  }, [moving])
+
+  let t = cover
+  if (at !== null)
+    for (const p of ready) t = Math.abs(p - at) < Math.abs(t - at) ? p : t
+  else if (moving) t = ready[(ready.indexOf(cover) + step) % ready.length]
+
   return (
-    <div ref={box} className={className}>
-      {near && (
-        <video
-          ref={load}
-          preload="metadata"
-          muted
-          tabIndex={-1}
-          className="h-full w-full object-cover"
-        />
-      )}
+    <div ref={box} className={cn("relative", className)}>
+      {near &&
+        ready.map((p) => (
+          <img
+            key={p}
+            src={pictures.get(p)}
+            alt=""
+            draggable={false}
+            className={cn(
+              "absolute inset-0 h-full w-full animate-in object-cover transition-opacity duration-300 fade-in",
+              // The cover stays below, so nothing shines through a change.
+              p === cover ? "opacity-100" : "z-1",
+              p !== cover && p !== t && "opacity-0"
+            )}
+          />
+        ))}
     </div>
   )
 }

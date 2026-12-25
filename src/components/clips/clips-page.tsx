@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import {
   Check,
-  Crosshair,
   FolderOpen,
   Pencil,
   Search,
@@ -28,7 +27,19 @@ import { dragOut } from "@/lib/clips"
 import { fmtSize, fmtTime, type Clip } from "@/lib/mock"
 import { cn } from "@/lib/utils"
 import { ClipEditor, type ExportClip } from "./clip-editor"
+import { KillIcon, killName } from "./kill-icon"
 import { Scene } from "./scene"
+
+/** Kills that would lie on top of each other share a mark. */
+function marks(clip: Clip) {
+  const all: { at: number; count: number }[] = []
+  for (const k of [...clip.kills].sort((a, b) => a - b)) {
+    const last = all[all.length - 1]
+    if (last && (k - last.at) / clip.length < 0.065) last.count++
+    else all.push({ at: k, count: 1 })
+  }
+  return all
+}
 
 function ClipCard({
   clip,
@@ -46,7 +57,8 @@ function ClipCard({
   selected: boolean
   /** Some clip is selected, so a click selects too. */
   selecting: boolean
-  onOpen: (e: React.MouseEvent) => void
+  /** `at` is where to start, in seconds. */
+  onOpen: (e: React.MouseEvent, at?: number) => void
   onSelect: (e: React.MouseEvent) => void
   onRename: (title: string) => void
   onFavorite: () => void
@@ -55,6 +67,9 @@ function ClipCard({
   deletes: number
   onShow: () => void
 }) {
+  const [over, setOver] = useState(false)
+  /** The kill under the mouse. */
+  const [kill, setKill] = useState<number | null>(null)
   const [naming, setNaming] = useState(false)
   const wantsName = useRef(false)
   /** Removing the field makes it lose focus, which must not save again. */
@@ -74,17 +89,48 @@ function ClipCard({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div className="group relative flex flex-col gap-2.5">
+        <div
+          className="group relative flex flex-col gap-2.5"
+          onPointerEnter={() => setOver(true)}
+          onPointerLeave={() => setOver(false)}
+        >
           {/* Covers the card, so other controls can lie on top. */}
           <button
             type="button"
             data-clip={clip.id}
             aria-label={clip.title}
-            onClick={onOpen}
+            onClick={(e) => onOpen(e)}
             onKeyDown={(e) => e.key === "F2" && startNaming()}
             {...dragOut(clip.path)}
             className="absolute inset-0 z-10 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background"
           />
+          {/* Lies on the picture. */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 aspect-video">
+            <div className="absolute inset-x-4 bottom-3.5 h-px bg-white/45">
+              {marks(clip).map(({ at, count }) => (
+                <button
+                  key={at}
+                  type="button"
+                  aria-label={`Open ${clip.title} at the ${killName(clip)} at ${fmtTime(at, true)}`}
+                  title={fmtTime(at)}
+                  onClick={(e) => onOpen(e, at)}
+                  onPointerEnter={() => setKill(at)}
+                  onPointerLeave={() => setKill(null)}
+                  onFocus={() => setKill(at)}
+                  onBlur={() => setKill(null)}
+                  className="pointer-events-auto absolute top-1/2 grid size-5 -translate-1/2 place-items-center rounded-full bg-white text-black shadow-md outline-none hover:z-1 hover:scale-120 focus-visible:z-1 focus-visible:ring-3 focus-visible:ring-ring/60"
+                  style={{ left: `${(at / clip.length) * 100}%` }}
+                >
+                  <KillIcon of={clip} className="size-3.5" />
+                  {count > 1 && (
+                    <span className="absolute -top-2 -right-1.5 text-[11px] font-bold text-white tabular-nums [text-shadow:0_0_3px_black,0_0_3px_black]">
+                      {count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             role="checkbox"
@@ -121,29 +167,21 @@ function ClipCard({
           </button>
           <div
             className={cn(
-              "relative aspect-video w-full overflow-hidden rounded-lg bg-muted",
+              "relative isolate aspect-video w-full overflow-hidden rounded-lg bg-muted",
               selected &&
                 "ring-2 ring-foreground ring-offset-2 ring-offset-background"
             )}
           >
             <Scene
               clip={clip}
+              playing={over}
+              at={kill}
               className="block h-full w-full transition-transform duration-200 group-hover:scale-[1.03]"
             />
-            <div className="absolute inset-x-0 bottom-0 h-14 bg-linear-to-t from-black/70 to-transparent" />
-            <span className="absolute right-3 bottom-5 text-xs font-medium text-white tabular-nums">
+            <div className="absolute inset-x-0 bottom-0 z-2 h-16 bg-linear-to-t from-black/75 to-transparent" />
+            <span className="absolute right-3 bottom-6 z-2 text-xs font-medium text-white tabular-nums">
               {fmtTime(clip.length)}
             </span>
-            {/* Where the kills are, at a glance. */}
-            <div className="absolute inset-x-3 bottom-3 h-px bg-white/45">
-              {clip.kills.map((k) => (
-                <span
-                  key={k}
-                  className="absolute -top-1 h-[9px] w-0.5 rounded-full bg-white"
-                  style={{ left: `${(k / clip.length) * 100}%` }}
-                />
-              ))}
-            </div>
           </div>
           <div className="flex h-5 w-full items-center justify-between gap-3">
             {naming ? (
@@ -176,7 +214,11 @@ function ClipCard({
             )}
             {clip.kills.length > 0 && (
               <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                <Crosshair className="size-3" aria-label="Kills" />{" "}
+                <KillIcon
+                  of={clip}
+                  className="size-3"
+                  aria-label={`${killName(clip)}s`}
+                />{" "}
                 {clip.kills.length}
               </span>
             )}
@@ -248,6 +290,9 @@ export function ClipsPage({
   /** Where a selection with Shift starts. */
   const anchor = useRef<string | null>(null)
 
+  /** Where a clip was opened, if not at its beginning. */
+  const [start, setStart] = useState<{ id: string; at: number } | null>(null)
+
   const open = clips.find((c) => c.id === openId)
   const games = [...new Set(clips.map((c) => c.game))].sort()
   const shown = clips.filter(
@@ -300,7 +345,11 @@ export function ClipsPage({
       <ClipEditor
         key={open.id}
         clip={open}
-        onBack={() => setOpenId(null)}
+        startAt={start?.id === open.id ? start.at : 0}
+        onBack={() => {
+          setOpenId(null)
+          setStart(null)
+        }}
         onRename={(title) => rename(open, title)}
         exportClip={exportClip}
       />
@@ -433,10 +482,16 @@ export function ClipsPage({
                     clip={c}
                     selected={picked.has(c.id)}
                     selecting={selecting}
-                    onOpen={(e) => {
+                    onOpen={(e, at) => {
                       if (selecting || e.ctrlKey || e.shiftKey)
                         select(c, e.shiftKey)
-                      else setOpenId(c.id)
+                      else {
+                        // A moment before, so the kill can be watched.
+                        setStart(
+                          at ? { id: c.id, at: Math.max(0, at - 1) } : null
+                        )
+                        setOpenId(c.id)
+                      }
                     }}
                     onSelect={(e) => select(c, e.shiftKey)}
                     onRename={(title) => rename(c, title)}

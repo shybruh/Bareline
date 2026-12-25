@@ -1,0 +1,26 @@
+node_modules
+dist
+release
+*.local
+*.log
+*.tsbuildinfo
+
+# Rust
+src-tauri/target
+src-tauri/gen
+
+# The updater's private key must never be here
+*.key
+*.key.pub
+.env*
+
+# Editors and systems
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,45 @@
+[package]
+name = "bareline"
+# The version is in package.json.
+publish = false
+edition = "2021"
+
+[workspace]
+members = ["audio", "capture", "mic"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+bareline-audio = { path = "audio" }
+bareline-capture = { path = "capture" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
+
+[dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Networking_WinHttp", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"]
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+# Unlike the app, the mic effect must survive a panic: it runs inside Windows'
+# own audio process.
+[profile.mic]
+inherits = "release"
+panic = "unwind"
+
+[profile.release]
+lto = "thin"
+panic = "abort"
+strip = true
+
+# Keep the real-time audio code fast in dev builds too.
+[profile.dev.package.bareline-audio]
+opt-level = 3
+[profile.dev.package."*"]
+opt-level = 2

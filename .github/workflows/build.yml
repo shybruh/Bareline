@@ -1,0 +1,57 @@
+# Checks every push and pull request, and keeps the installer and the portable
+# app of each for a week.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+
+      - run: pnpm tauri build
+
+      - name: Tests
+        working-directory: src-tauri
+        run: cargo test --workspace --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bareline-setup
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bareline-portable
+          path: src-tauri/target/release/bareline.exe
+          retention-days: 7

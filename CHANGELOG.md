@@ -1,0 +1,23 @@
+# Changelog
+
+## [0.1.0] - 2026-12-25
+
+First release.
+
+### Audio
+- Separate channels for game, chat, media and mic, with their own volume and output
+- Apps are put on the right channel by themselves
+- EQ, compressor, gate, noise removal, reverb and other effects on every channel
+- VST plugins
+- Mic effects that Discord and games hear too
+
+### Clips
+- Save the last moments of a game with a hotkey, or record all of it
+- Game, chat, media and mic on separate tracks
+- Kills marked in Counter-Strike 2, Valorant, Overwatch and League of Legends, and goals in Rocket League
+- Editor that cuts out dead space
+- Export to 10, 50 or 100 MB and drag it straight into Discord
+- Favorites, sorting, renaming and deleting several clips at once
+
+### App
+- Updates itself from GitHub

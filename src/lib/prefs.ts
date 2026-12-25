@@ -1,0 +1,64 @@
+import { useState } from "react"
+import { invoke, isTauri } from "@tauri-apps/api/core"
+import { toast } from "sonner"
+
+export type Prefs = {
+  theme: "Dark" | "Light"
+  closeToTray: boolean
+  replay: boolean
+  clipSeconds: number
+  /** Lines, or 0 for the same as the game. */
+  height: number
+  fps: number
+  codec: "h264" | "hevc"
+  /** Empty for the usual place. */
+  folder: string
+  clipKey: string
+  recordKey: string
+  micKey: string
+  /** Look for kills in Counter-Strike 2. */
+  cs2: boolean
+  /** Look for kills in the picture of Overwatch. */
+  overwatch: boolean
+  valorant: boolean
+  league: boolean
+  rocketLeague: boolean
+  /** Kills in a row that save a clip, or 0 to only mark them. */
+  killClips: number
+}
+
+let start: Prefs = {
+  theme: "Dark",
+  closeToTray: true,
+  replay: true,
+  clipSeconds: 60,
+  height: 0,
+  fps: 60,
+  codec: "h264",
+  folder: "",
+  clipKey: "Alt+F10",
+  recordKey: "Alt+F9",
+  micKey: "Alt+M",
+  cs2: false,
+  overwatch: true,
+  valorant: true,
+  league: true,
+  rocketLeague: false,
+  killClips: 3,
+}
+
+/** Call before the first render. */
+export async function loadPrefs() {
+  if (isTauri()) start = await invoke<Prefs>("prefs_load")
+}
+
+export function usePrefs() {
+  const [prefs, set] = useState(start)
+  const change = (p: Partial<Prefs>) => {
+    const next = { ...prefs, ...p }
+    set(next)
+    if (isTauri())
+      invoke("prefs_save", { prefs: next }).catch((e) => toast.error(String(e)))
+  }
+  return [prefs, change] as const
+}

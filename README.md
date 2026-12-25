@@ -1,0 +1,98 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="" width="88">
+  </picture>
+</p>
+
+<h1 align="center">Bareline</h1>
+
+<p align="center">
+  Audio mixer and game clips for Windows, in one small app.<br>
+  <a href="https://github.com/shybruh/bareline/releases/latest/download/Bareline-setup.exe"><b>Installer</b></a>
+  ·
+  <a href="https://github.com/shybruh/bareline/releases/latest/download/Bareline-portable.exe"><b>Portable</b></a>
+  ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <img src="docs/audio.png" alt="The mixer with an EQ" width="820">
+</p>
+
+<table>
+  <tr>
+    <td><img src="docs/clips.png" alt="Clips"></td>
+    <td><img src="docs/editor.png" alt="The clip editor"></td>
+  </tr>
+</table>
+
+## Audio
+
+- Channels for game, chat, media and mic. Apps are sorted into them by themselves.
+- EQ, compressor, gate, noise suppression, de-esser, limiter, reverb, pitch and more, plus your own VST plugins.
+- **All apps** on the mic channel lets Discord and games hear your mic effects, without a virtual mic.
+
+## Clips
+
+- Save the last 15 seconds to 5 minutes with a hotkey, or record the whole game.
+- Game, chat, media and mic stay on separate tracks, so you can still mix them later.
+- Kills are marked on the timeline, and a few in a row can save a clip.
+- Cut the dead space between kills with one button.
+- Export to 10, 50 or 100 MB and drag the file into Discord.
+
+| Game | How it finds kills |
+| --- | --- |
+| Counter-Strike 2 | Game State Integration |
+| League of Legends | Live Client Data API |
+| Rocket League (goals) | Stats API |
+| Overwatch, Valorant | Looks at the recorded picture |
+
+Nothing is injected into a game and no game memory is read. Valorant, League of Legends and Rocket League are the least tested.
+
+## Hotkeys
+
+| Keys | |
+| --- | --- |
+| `Alt+F10` | Save clip |
+| `Alt+F9` | Start or stop recording |
+| `Alt+M` | Mute mic |
+
+They can be changed in Settings.
+
+## Good to know
+
+- Needs 64-bit Windows 10 or 11, and a graphics card that can encode video for clips.
+- The app isn't code-signed, so SmartScreen may warn the first time (*More info → Run anyway*).
+- Updates are downloaded from GitHub in the background and installed when you press Restart. This works for the portable app too.
+- The portable app is a single file. Its settings are in `%APPDATA%\dev.bareline.desktop`.
+- **All apps** asks for admin rights once. It adds an audio effect to your mic and lets Windows load audio effects that Microsoft hasn't signed. Turning it off, or uninstalling Bareline, puts both back. With the portable app, turn it off before you delete the file.
+
+## Building
+
+Needs [Node.js](https://nodejs.org) 22, [pnpm](https://pnpm.io) 10, [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
+
+```
+pnpm install
+pnpm tauri dev
+pnpm tauri build
+```
+
+<details>
+<summary>Making a release</summary>
+
+1. Change `version` in `package.json` and add that version to `CHANGELOG.md`. The app shows the same text under *What's new*.
+2. Push a tag with the same version:
+
+   ```
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+GitHub Actions then builds the installer and the portable app and publishes both. The repository needs the secret `TAURI_SIGNING_PRIVATE_KEY`, whose public half is in `src-tauri/tauri.conf.json`. Updates that weren't signed with it are refused.
+
+</details>
+
+---
+
+<sub>Developed with AI assistance from Opus and Qwen 4.</sub>

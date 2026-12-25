@@ -40,6 +40,7 @@ const NEITHER: &[&str] = &[
 const GAMES: &[&str] = &[
     "robloxplayerbeta", "minecraft.windows", "javaw", "osu!", "fivem", "fivem_gtaprocess", "genshinimpact", "starrail", "zenlesszonezero",
     "league of legends", "valorant-win64-shipping", "cs2", "dolphin", "pcsx2-qt", "rpcs3", "retroarch", "ryujinx",
+    "rainbowsix", "rainbowsix_be", "rainbowsix_vulkan", "rainbowsix_dx11",
 ];
 
 /// Folders that stores put their games in.
@@ -78,13 +79,20 @@ impl Guesser {
 
     fn known(&mut self, path: &str) -> bool {
         let path = path.to_lowercase();
-        if self.known.as_ref().is_some_and(|k| k.contains(&path)) {
+        if self.known.as_ref().is_some_and(|k| is_among(k, &path)) {
             return true;
         }
         // A new game may have been added since.
-        let known = self.known.insert(games_windows_knows());
-        known.contains(&path)
+        is_among(self.known.insert(games_windows_knows()), &path)
     }
+}
+
+/// Some anti-cheats hide the folder, so then the file name has to do.
+fn is_among(known: &HashSet<String>, path: &str) -> bool {
+    if path.contains('\\') {
+        return known.contains(path);
+    }
+    !path.is_empty() && known.iter().any(|k| k.rsplit('\\').next() == Some(path))
 }
 
 impl State {
@@ -158,7 +166,19 @@ mod tests {
         assert_eq!(at(r"D:\SteamLibrary\steamapps\common\wallpaper_engine\wallpaper64.exe"), None);
         assert_eq!(at(r"C:\Windows\System32\svchost.exe"), None);
         assert_eq!(at(r"C:\Tools\something.exe"), None);
+        assert_eq!(at("RainbowSix.exe"), Some(ChannelId::Game));
+        assert_eq!(at(r"E:\Siege\RainbowSix_Vulkan.exe"), Some(ChannelId::Game));
         assert_eq!(at(""), None);
+    }
+
+    #[test]
+    fn knows_a_game_that_hides_its_folder() {
+        let known = HashSet::from([r"d:\stuff\some game\game.exe".to_owned()]);
+        assert!(is_among(&known, r"d:\stuff\some game\game.exe"));
+        assert!(is_among(&known, "game.exe"));
+        assert!(!is_among(&known, r"c:\elsewhere\game.exe"));
+        assert!(!is_among(&known, "me.exe"));
+        assert!(!is_among(&known, ""));
     }
 
     #[test]

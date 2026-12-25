@@ -318,10 +318,15 @@ fn watch(app: &AppHandle) {
     // Why the program in front was left alone, last time.
     let mut left: Option<String> = None;
     let mut retry: Option<Instant> = None;
+    let mut replay = None;
+    note(app, &format!("started {}", app.package_info().version));
     while !clips.stop.load(Relaxed) {
         thread::sleep(Duration::from_secs(1));
         let p = prefs::get(app);
         let wanted = options(&p);
+        if replay.replace(p.replay) != Some(p.replay) {
+            note(app, if p.replay { "replay on" } else { "replay off" });
+        }
         save_streak(app, &p);
 
         // Is what we have still right?
@@ -399,6 +404,8 @@ fn watch(app: &AppHandle) {
         if !set.unwrap_or(guess) {
             if guess {
                 skip("not on the game channel");
+            } else if front.fills_screen() {
+                skip(if front.path.contains('\\') { "not known as a game" } else { "not known as a game, folder hidden" });
             }
             if want {
                 chime::play(chime::RECORD, false);

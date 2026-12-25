@@ -2,6 +2,7 @@
 
 use bareline_audio::win::process;
 use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +33,17 @@ impl Window {
 
     pub fn open(&self) -> bool {
         unsafe { IsWindow(Some(HWND(self.handle as _))).as_bool() }
+    }
+
+    /// Covers a whole screen, taskbar included.
+    pub fn fills_screen(&self) -> bool {
+        unsafe {
+            let h = HWND(self.handle as _);
+            let mut r = RECT::default();
+            let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let ok = GetClientRect(h, &mut r).is_ok() && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool();
+            ok && r.right >= m.rcMonitor.right - m.rcMonitor.left && r.bottom >= m.rcMonitor.bottom - m.rcMonitor.top
+        }
     }
 
     /// File name of the program, the way the mixer names apps.

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Clips
+- Rainbow Six Siege is found even if its anti-cheat hides where it is installed
+
 ## [0.1.2] - 2026-12-26
 
 ### Audio

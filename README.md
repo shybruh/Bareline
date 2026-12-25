@@ -88,4 +88,6 @@ GitHub Actions then builds the installer and the portable app and publishes both
 
 ---
 
-<sub>Developed with AI assistance from Opus and Qwen 4.</sub>
+**License:** [MIT](LICENSE)
+
+**AI use:** Bareline is developed with the help of AI coding assistants (Claude and Qwen 4), used for writing code and documentation. Every change is tested before release.

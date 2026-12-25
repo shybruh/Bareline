@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Clips
+- Around 300 popular games are known by name, so they are found right away wherever they are installed
 - Rainbow Six Siege is found even if its anti-cheat hides where it is installed
 - Games that Windows recognises late are picked up within seconds, not minutes
 

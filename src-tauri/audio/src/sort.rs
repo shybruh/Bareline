@@ -37,12 +37,7 @@ const NEITHER: &[&str] = &[
     "vrserver", "vrmonitor", "vrdashboard", "vrcompositor", "ds4windows", "rainmeter", "fl64", "reaper", "ableton live",
 ];
 
-/// Games that are easy to miss from where they are installed.
-const GAMES: &[&str] = &[
-    "robloxplayerbeta", "minecraft.windows", "javaw", "osu!", "fivem", "fivem_gtaprocess", "genshinimpact", "starrail", "zenlesszonezero",
-    "league of legends", "valorant-win64-shipping", "cs2", "dolphin", "pcsx2-qt", "rpcs3", "retroarch", "ryujinx",
-    "rainbowsix", "rainbowsix_be", "rainbowsix_vulkan", "rainbowsix_dx11",
-];
+const GAMES: &str = include_str!("games.txt");
 
 /// Folders that stores put their games in.
 const STORES: &[&str] = &[
@@ -59,6 +54,9 @@ const STORES: &[&str] = &[
     r"\hoyoplay\games\",
     r"\games\",
 ];
+
+/// How games made with Unreal end.
+const UNREAL: [&str; 2] = ["-win64-shipping", "-wingdk-shipping"];
 
 /// Files that game engines leave next to a game, or up to three folders above.
 const ENGINES: &[&str] = &["UnityPlayer.dll", "steam_api64.dll", "steam_api.dll", "GameAssembly.dll", "EOSSDK-Win64-Shipping.dll"];
@@ -137,11 +135,25 @@ fn by_name(path: &str) -> Option<Option<ChannelId>> {
         Some(Some(ChannelId::Chat))
     } else if MEDIA.contains(&stem) {
         Some(Some(ChannelId::Media))
-    } else if GAMES.contains(&stem) || stem.ends_with("-win64-shipping") {
+    } else if is_listed(&path, stem) || UNREAL.iter().any(|end| stem.ends_with(end)) {
         Some(Some(ChannelId::Game))
     } else {
         None
     }
+}
+
+/// Names and folders in the list, without the games' titles.
+fn listed() -> impl Iterator<Item = &'static str> {
+    GAMES.lines().filter(|l| !l.starts_with('#')).filter_map(|l| Some(l.split_once(" = ")?.0))
+}
+
+fn is_listed(path: &str, stem: &str) -> bool {
+    listed().any(|game| match game.rsplit_once('/') {
+        None => game == stem,
+        Some((folder, file)) => {
+            file == stem && path.rsplit_once('\\').is_some_and(|(at, _)| at.ends_with(&format!(r"\{}", folder.replace('/', r"\"))))
+        }
+    })
 }
 
 fn by_folder(path: &str) -> bool {
@@ -173,8 +185,26 @@ mod tests {
         assert_eq!(at(r"C:\Windows\System32\svchost.exe"), None);
         assert_eq!(at(r"C:\Tools\something.exe"), None);
         assert_eq!(at("RainbowSix.exe"), Some(ChannelId::Game));
+        assert_eq!(at(r"E:\Stuff\Star Conflict\game.exe"), Some(ChannelId::Game));
+        assert_eq!(at(r"E:\Stuff\Another Star Conflict\game.exe"), None);
+        assert_eq!(at("game.exe"), None);
+        assert_eq!(at(r"C:\Tools\repo.exe"), None);
+        assert_eq!(at(r"E:\Palworld\Pal\Binaries\WinGDK\Palworld-WinGDK-Shipping.exe"), Some(ChannelId::Game));
         assert_eq!(at(r"E:\Siege\RainbowSix_Vulkan.exe"), Some(ChannelId::Game));
         assert_eq!(at(""), None);
+    }
+
+    #[test]
+    fn the_list_of_games_is_tidy() {
+        let all: Vec<&str> = listed().collect();
+        assert_eq!(all.len(), GAMES.lines().count() - 1, "a line without \" = \"");
+        assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len(), "something is in there twice");
+        for game in all {
+            let stem = game.rsplit('/').next().unwrap();
+            assert_eq!(game, game.to_lowercase().trim());
+            assert!(!NEITHER.contains(&stem) && !CHAT.contains(&stem) && !MEDIA.contains(&stem), "{game} is something else");
+            assert_eq!(by_name(&format!(r"x:\{}.exe", game.replace('/', r"\"))), Some(Some(ChannelId::Game)), "{game}");
+        }
     }
 
     #[test]

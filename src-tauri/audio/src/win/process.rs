@@ -22,6 +22,27 @@ pub fn path(pid: u32) -> Result<String> {
     }
 }
 
+/// The path, or only the file name if the program doesn't let others look, as
+/// some anti-cheats do.
+pub fn program(pid: u32) -> Option<String> {
+    path(pid).ok().or_else(|| file(pid))
+}
+
+/// File name of a running program, which nothing can hide.
+fn file(pid: u32) -> Option<String> {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(snap, &mut e).is_ok();
+        while more && e.th32ProcessID != pid {
+            more = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+        let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+        more.then(|| String::from_utf16_lossy(&e.szExeFile[..len])).filter(|f| !f.is_empty())
+    }
+}
+
 /// The name Task Manager shows, such as "Google Chrome" for chrome.exe.
 pub fn description(path: &str) -> Option<String> {
     let file = HSTRING::from(path);
@@ -129,5 +150,19 @@ pub fn run_as_admin(args: &str) -> Result<Option<i32>> {
         let _ = CloseHandle(info.hProcess);
         done?;
         Ok(Some(code as i32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_ways_find_the_same_program() {
+        let me = std::process::id();
+        let path = path(me).unwrap();
+        assert_eq!(path.rsplit('\\').next(), file(me).as_deref());
+        assert_eq!(program(me), Some(path));
+        assert_eq!(file(u32::MAX), None);
     }
 }

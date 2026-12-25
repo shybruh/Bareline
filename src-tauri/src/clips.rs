@@ -314,7 +314,9 @@ const FULL: &str = "The disk is almost full";
 fn watch(app: &AppHandle) {
     let clips = app.state::<Clips>();
     let mut guesser = Guesser::default();
-    let mut seen: HashMap<String, bool> = HashMap::new();
+    let mut seen: HashMap<String, (bool, Instant)> = HashMap::new();
+    // Why the program in front was left alone, last time.
+    let mut left: Option<String> = None;
     let mut retry: Option<Instant> = None;
     while !clips.stop.load(Relaxed) {
         thread::sleep(Duration::from_secs(1));
@@ -381,10 +383,23 @@ fn watch(app: &AppHandle) {
             continue;
         }
         // What the mixer says goes, because the user can change that.
-        let game = audio::is_game(app, &front.exe()).unwrap_or_else(|| {
-            *seen.entry(front.path.clone()).or_insert_with(|| guesser.channel(&front.path) == Some(ChannelId::Game))
-        });
-        if !game {
+        let set = audio::is_game(app, &front.exe());
+        // Windows may only find out later that something is a game.
+        seen.retain(|_, (game, at)| *game || at.elapsed() < Duration::from_secs(60));
+        let (guess, _) = *seen
+            .entry(front.path.clone())
+            .or_insert_with(|| (guesser.channel(&front.path) == Some(ChannelId::Game), Instant::now()));
+        let mut skip = |why: &str| {
+            let what = format!("left {} alone: {why}", front.exe());
+            if left.as_ref() != Some(&what) {
+                note(app, &what);
+                left = Some(what);
+            }
+        };
+        if !set.unwrap_or(guess) {
+            if guess {
+                skip("not on the game channel");
+            }
             if want {
                 chime::play(chime::RECORD, false);
             }
@@ -393,7 +408,10 @@ fn watch(app: &AppHandle) {
         if let Some(old) = running.take() {
             *clips.listen.lock().unwrap() = old.recorder.stop();
         }
-        let Some(listen) = clips.listen.lock().unwrap().take() else { continue };
+        let Some(listen) = clips.listen.lock().unwrap().take() else {
+            skip("lost the sound");
+            continue;
+        };
         let name = front.name();
         note(app, &format!("watching {name}"));
         let recorder = Recorder::start(Target::Window(front.handle), wanted.clone(), listen, {

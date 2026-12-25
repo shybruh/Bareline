@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Clips
+- Valorant kills are found in 4:3 and stretched resolutions too
+- Games are found even if their anti-cheat hides where they are installed
+- Games that Windows recognises late no longer need a restart of Bareline
+
 ## [0.1.1] - 2026-12-25
 
 ### Audio

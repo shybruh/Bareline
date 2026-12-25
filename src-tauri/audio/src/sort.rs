@@ -152,6 +152,7 @@ mod tests {
         assert_eq!(at(r"C:\Program Files\WindowsApps\SpotifyAB\Spotify.exe"), Some(ChannelId::Media));
         assert_eq!(at(r"F:\SteamLibrary\steamapps\common\Portal 2\portal2.exe"), Some(ChannelId::Game));
         assert_eq!(at(r"H:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe"), Some(ChannelId::Game));
+        assert_eq!(at("VALORANT-Win64-Shipping.exe"), Some(ChannelId::Game));
         assert_eq!(at(r"C:\Riot Games\Riot Client\RiotClientServices.exe"), None);
         assert_eq!(at(r"C:\Program Files (x86)\Steam\steam.exe"), None);
         assert_eq!(at(r"D:\SteamLibrary\steamapps\common\wallpaper_engine\wallpaper64.exe"), None);

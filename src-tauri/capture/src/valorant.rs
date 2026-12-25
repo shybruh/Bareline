@@ -21,7 +21,8 @@ const GONE: Time = 3 * SECOND;
 
 /// Which part of the screen to look at: left, top, width and height.
 pub fn part((w, h): (u32, u32)) -> (u32, u32, u32, u32) {
-    let scale = (w as f64 / 1920.0).min(h as f64 / 1080.0);
+    // Goes by the height alone, also in 4:3 and when that is stretched.
+    let scale = h as f64 / 1080.0;
     let at = |v: u32| (v as f64 * scale).round() as u32;
     let (pw, ph) = (at(PART.2).min(w), at(PART.3).min(h));
     let right = at(1920 - PART.0 - PART.2);
@@ -195,6 +196,8 @@ mod tests {
         assert_eq!(part((1920, 1080)), PART);
         assert_eq!(part((2560, 1440)), (1546, 120, 987, 440));
         assert_eq!(part((3440, 1440)), (2426, 120, 987, 440));
+        assert_eq!(part((1568, 1080)), (808, 90, 740, 330));
+        assert_eq!(part((1280, 960)), (604, 80, 658, 293));
         for size in [(1, 1), (640, 480), (1280, 960), (1920, 1200), (3840, 2160), (400, 3000)] {
             let (x, y, w, h) = part(size);
             assert!(x + w <= size.0 && y + h <= size.1, "{size:?}");

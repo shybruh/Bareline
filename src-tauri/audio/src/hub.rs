@@ -470,7 +470,7 @@ impl Keeper {
     fn name(&mut self, pid: u32) -> &Name {
         let guess = &mut self.guess;
         self.names.entry(pid).or_insert_with(|| {
-            let path = process::path(pid).unwrap_or_default();
+            let path = process::program(pid).unwrap_or_default();
             let file = path.rsplit('\\').next().unwrap_or_default().to_owned();
             let name = process::description(&path)
                 .unwrap_or_else(|| file.rsplit_once('.').map_or(file.clone(), |(n, _)| n.to_owned()));

@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub struct Window {
     pub handle: isize,
     pub title: String,
-    /// Path of its program.
+    /// Path of its program, or only the file name if that is all we get.
     pub path: String,
 }
 
@@ -26,7 +26,7 @@ impl Window {
             GetWindowThreadProcessId(h, Some(&mut pid));
             let mut text = [0; 256];
             let len = GetWindowTextW(h, &mut text) as usize;
-            Some(Self { handle: h.0 as isize, title: String::from_utf16_lossy(&text[..len]), path: process::path(pid).ok()? })
+            Some(Self { handle: h.0 as isize, title: String::from_utf16_lossy(&text[..len]), path: process::program(pid)? })
         }
     }
 

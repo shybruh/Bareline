@@ -34,6 +34,8 @@
 - Cut the dead space between kills with one button.
 - Export to 10, 50 or 100 MB and drag the file into Discord.
 
+Currently supported, with more games coming soon:
+
 | Game | How it finds kills |
 | --- | --- |
 | Counter-Strike 2 | Game State Integration |
@@ -41,7 +43,7 @@
 | Rocket League (goals) | Stats API |
 | Overwatch, Valorant | Looks at the recorded picture |
 
-Nothing is injected into a game and no game memory is read. Valorant, League of Legends and Rocket League are the least tested.
+Nothing is injected into a game and no game memory is read.
 
 ## Hotkeys
 

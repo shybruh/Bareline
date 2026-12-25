@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Audio
+- Uses less CPU, above all in the tray
+- The mic is only opened while something in Bareline needs it
+- Faster limiter and British pre
+
+### Clips
+- Export to a size of your own
+- The smallest size to pick is now 20 MB, the new limit for free Discord accounts
+
 ## [0.1.0] - 2026-12-25
 
 First release.

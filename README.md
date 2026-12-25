@@ -32,7 +32,7 @@
 - Game, chat, media and mic stay on separate tracks, so you can still mix them later.
 - Kills are marked on the timeline, and a few in a row can save a clip.
 - Cut the dead space between kills with one button.
-- Export to 10, 50 or 100 MB and drag the file into Discord.
+- Export to 20, 50 or 100 MB, or any size you like, and drag the file into Discord.
 
 Currently supported, with more games coming soon:
 
@@ -44,6 +44,21 @@ Currently supported, with more games coming soon:
 | Overwatch, Valorant | Looks at the recorded picture |
 
 Nothing is injected into a game and no game memory is read.
+
+## Compared to GG
+
+Both recording Counter-Strike 2 at 1080p, 60 fps, H.264:
+
+| | Bareline | GG |
+| --- | ---: | ---: |
+| Average FPS lost | **1.1%** | 3.0% |
+| 1% low FPS lost | **1.6%** | 16.0% |
+| CPU | **0.5%** | 1.5% |
+| Memory while recording | **378 MB** | 901 MB |
+| Memory in the tray | **12 MB** | 283 MB |
+| Size on disk | **11 MB** | 1,320 MB |
+
+<sub>December 2026 on one PC (Ryzen 7 5700X3D, RTX 3060). FPS is from one 60-second run each, standing still on Mirage, against 537 FPS with neither app open. Memory while recording depends on the clip length.</sub>
 
 ## Hotkeys
 

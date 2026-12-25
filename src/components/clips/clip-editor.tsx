@@ -21,12 +21,6 @@ import { isTauri } from "@tauri-apps/api/core"
 import { getCurrentWindow } from "@tauri-apps/api/window"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Slider } from "@/components/ui/slider"
 import {
   Tooltip,
@@ -57,6 +51,7 @@ import {
 } from "@/lib/segments"
 import { PEAKS, useFilm, useSound, type Peaks } from "@/lib/player"
 import { cn } from "@/lib/utils"
+import { ExportMenu } from "./export-menu"
 import { Scene } from "./scene"
 
 const NAMES: Record<ChannelId, string> = {
@@ -230,9 +225,6 @@ type Draft = {
   joined: boolean
 }
 const drafts = new Map<string, Draft>()
-
-/** In MB. Discord takes 10 for free. */
-const LIMITS = [10, 50, 100]
 
 export function ClipEditor({
   clip,
@@ -465,7 +457,7 @@ export function ClipEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (el.closest("input, [role=slider], [role=menu]")) return
+      if (el.closest("input, [role=slider], [role=menu], [role=dialog]")) return
       if (e.key === " " && !el.closest("button")) toggle()
       else if (e.key.toLowerCase() === "s" && !e.ctrlKey)
         edit(split(segments, time))
@@ -554,23 +546,10 @@ export function ClipEditor({
             <GripVertical /> Drag to share
           </Button>
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button className="w-28 tabular-nums" disabled={progress !== null}>
-              {progress === null ? "Export" : `${Math.round(progress)}%`}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {LIMITS.map((mb) => (
-              <DropdownMenuItem key={mb} onSelect={() => void startExport(mb)}>
-                {mb} MB
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuItem onSelect={() => void startExport(null)}>
-              Full quality
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ExportMenu
+          progress={progress}
+          onExport={(limit) => void startExport(limit)}
+        />
       </header>
 
       <div

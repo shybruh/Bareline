@@ -9,5 +9,7 @@ fn main() {
     if std::fs::copy(dll, &out).is_err() {
         std::fs::write(&out, []).unwrap();
     }
+    // Has the version, which Tauri doesn't watch.
+    println!("cargo:rerun-if-changed=../package.json");
     tauri_build::build()
 }

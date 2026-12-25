@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.1] - 2026-12-25
 
 ### Audio
 - Uses less CPU, above all in the tray
@@ -8,8 +8,8 @@
 - Faster limiter and British pre
 
 ### Clips
-- Export to a size of your own
-- The smallest size to pick is now 20 MB, the new limit for free Discord accounts
+- Pick your own export size with a slider, from 5 to 1000 MB
+- 20 MB instead of 10 in the export menu, the new limit for free Discord accounts
 
 ## [0.1.0] - 2026-12-25
 

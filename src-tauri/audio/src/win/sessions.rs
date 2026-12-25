@@ -34,22 +34,23 @@ impl Session {
 
 /// Every app session on every plugged-in output, except our own.
 pub fn list() -> Result<Vec<Session>> {
-    let me = std::process::id();
     let mut out = Vec::new();
     unsafe {
         let all = devices::enumerator()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
         for i in 0..all.GetCount()? {
             // A device can vanish halfway through; skip it and carry on.
-            if let Ok(device) = all.Item(i) {
-                let _ = on_device(&device, me, &mut out);
-            }
+            let _ = all.Item(i).and_then(|d| on_device(&d.Activate(CLSCTX_ALL, None)?, &mut out));
         }
     }
     Ok(out)
 }
 
-unsafe fn on_device(device: &IMMDevice, me: u32, out: &mut Vec<Session>) -> Result<()> {
-    let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
+pub(super) fn on_device(manager: &IAudioSessionManager2, out: &mut Vec<Session>) -> Result<()> {
+    unsafe { collect(manager, out) }
+}
+
+unsafe fn collect(manager: &IAudioSessionManager2, out: &mut Vec<Session>) -> Result<()> {
+    let me = std::process::id();
     let all = manager.GetSessionEnumerator()?;
     for i in 0..all.GetCount()? {
         let Ok(control) = all.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };

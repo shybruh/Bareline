@@ -20,9 +20,11 @@ fn curve(u: f64) -> f64 {
     (BEND * u).asinh() / BEND
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Side {
     last: f64,
+    /// `area(last)`, which takes long to work out.
+    area: f64,
     /// Second-order low cut at 11 Hz, like the transformer at the input.
     cut: [f64; 2],
     /// First-order high roll-off.
@@ -51,7 +53,7 @@ impl Default for Preamp {
             drive_now: 10.0,
             gain: 1.0,
             gain_now: 1.0,
-            sides: Default::default(),
+            sides: [Side { area: area(0.0), ..Default::default() }; 2],
             cut: [a, g * a, k],
             top: t / (1.0 + t),
         }
@@ -69,16 +71,19 @@ impl Effect for Preamp {
         for f in block {
             self.drive_now += (self.drive - self.drive_now) * 0.002;
             self.gain_now += (self.gain - self.gain_now) * 0.002;
-            for (x, s) in f.iter_mut().zip(&mut self.sides) {
+            // Most mics are the same on both sides.
+            let same = f[0] == f[1] && self.sides[0] == self.sides[1];
+            for (x, s) in f.iter_mut().zip(&mut self.sides).take(if same { 1 } else { 2 }) {
                 let u = *x as f64 * self.drive_now + LEAN;
                 // Averages the curve between samples so high notes don't alias.
                 let step = u - s.last;
+                let now = area(u);
                 let mid = (u + s.last) / 2.0;
-                let bent = if step.abs() > 1e-3 { (area(u) - area(s.last)) / step } else { curve(mid) };
+                let bent = if step.abs() > 1e-3 { (now - s.area) / step } else { curve(mid) };
                 // Averaging also dulls the top, so give that back.
                 let slope = 1.0 / (1.0 + (BEND * mid).powi(2)).sqrt();
                 let y = (bent + step / 2.0 * slope) / self.drive_now;
-                s.last = u;
+                (s.last, s.area) = (u, now);
 
                 let v3 = y - s.cut[1];
                 let v1 = self.cut[0] * s.cut[0] + self.cut[1] * v3;
@@ -91,6 +96,10 @@ impl Effect for Preamp {
                 s.top = y + v;
                 *x = y as f32 * self.gain_now;
             }
+            if same {
+                f[1] = f[0];
+                self.sides[1] = self.sides[0];
+            }
         }
     }
 
@@ -98,6 +107,6 @@ impl Effect for Preamp {
         self.drive_now = self.drive;
         self.gain_now = self.gain;
         // Resting position, or it would thump when switched on.
-        self.sides = [Side { last: LEAN, cut: [0.0, curve(LEAN) / self.drive], top: 0.0 }; 2];
+        self.sides = [Side { last: LEAN, area: area(LEAN), cut: [0.0, curve(LEAN) / self.drive], top: 0.0 }; 2];
     }
 }

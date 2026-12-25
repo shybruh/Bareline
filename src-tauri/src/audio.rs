@@ -11,7 +11,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -19,6 +19,8 @@ pub const GUARD: &str = "--guard";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Just over a second, which is how long a full meter takes to fall.
 const FALL: u32 = 60;
+/// Switching away for a moment shouldn't close and open the mic.
+const AWAY: Duration = Duration::from_secs(10);
 
 pub struct Audio {
     hub: Mutex<Option<Hub>>,
@@ -118,10 +120,17 @@ pub fn start(app: &AppHandle) {
     thread::spawn(move || {
         // Frames of silence left to send, so the meters fall before they rest.
         let mut fall = 0;
+        let mut looked = Instant::now();
         loop {
             let audio = handle.state::<Audio>();
             let open = audio.frames.lock().unwrap().is_some();
             let active = open && process::in_front();
+            if active {
+                looked = Instant::now();
+            }
+            if let Some(hub) = audio.hub.lock().unwrap().as_ref() {
+                hub.seen(open && looked.elapsed() < AWAY);
+            }
             if active {
                 fall = FALL;
             } else if fall == 0 || !open {

@@ -172,7 +172,7 @@ pub enum Trash {
 pub struct Engine {
     tx: Producer<Msg>,
     trash: Consumer<Trash>,
-    _worker: Worker,
+    worker: Worker,
 }
 
 impl Engine {
@@ -180,7 +180,7 @@ impl Engine {
         let (tx, rx) = RingBuffer::new(256);
         let (bin, trash) = RingBuffer::new(256);
         let worker = Worker::spawn("mixer", move |stop| run(mixer, rx, bin, stop));
-        Self { tx, trash, _worker: worker }
+        Self { tx, trash, worker }
     }
 
     pub fn send(&mut self, mut msg: Msg) {
@@ -188,6 +188,9 @@ impl Engine {
         while let Err(rtrb::PushError::Full(back)) = self.tx.push(msg) {
             msg = back;
             thread::sleep(Duration::from_millis(5));
+        }
+        if let Some(t) = &self.worker.thread {
+            t.thread().unpark();
         }
     }
 }
@@ -263,6 +266,11 @@ fn run(mut mixer: Mixer, mut rx: Consumer<Msg>, mut bin: Producer<Trash>, stop: 
                     out = None;
                     playing = false;
                 }
+                clock = Instant::now();
+            }
+            // `Engine::send` ends this early.
+            _ if mixer.asleep() => {
+                thread::park_timeout(Duration::from_millis(100));
                 clock = Instant::now();
             }
             // Nothing to play on, but meters and the mic still need to run.

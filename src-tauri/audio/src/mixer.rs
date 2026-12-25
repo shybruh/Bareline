@@ -114,6 +114,11 @@ impl Mixer {
         self.settings = s;
     }
 
+    /// Nothing comes in, nobody records and the last sound has long faded.
+    pub fn asleep(&self) -> bool {
+        self.feeds.is_empty() && !self.tap.on() && self.strips.iter().all(|s| s.silent >= TAIL)
+    }
+
     /// Fills `out` with the main mix.
     pub fn process(&mut self, out: &mut [Frame]) {
         for part in out.chunks_mut(BLOCK) {
@@ -198,6 +203,10 @@ impl Mixer {
         }
         let sound = main.iter().any(|f| f[0].abs().max(f[1].abs()) > 1e-6);
         self.main_silent = if sound { 0 } else { (self.main_silent + n).min(TAIL) };
+        if self.main_silent >= TAIL {
+            self.main_gain = self.settings.main_gain;
+            return;
+        }
         for f in main.iter_mut() {
             self.main_gain += (self.settings.main_gain - self.main_gain) * 0.004;
             f[0] *= self.main_gain;

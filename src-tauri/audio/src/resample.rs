@@ -46,6 +46,8 @@ pub struct Rate {
     past: [Frame; TAPS * 2],
     pos: usize,
     last: Frame,
+    /// How many of the newest frames were silent.
+    silent: usize,
     pub gaps: u32,
 }
 
@@ -62,6 +64,7 @@ impl Rate {
             past: [[0.0; 2]; TAPS * 2],
             pos: 0,
             last: [0.0; 2],
+            silent: TAPS,
             gaps: 0,
         }
     }
@@ -71,6 +74,7 @@ impl Rate {
         self.past[self.pos + TAPS] = f;
         self.pos = (self.pos + 1) % TAPS;
         self.last = f;
+        self.silent = if f == [0.0; 2] { self.silent + 1 } else { 0 };
     }
 
     /// Adds the next stretch of sound to `out`. True if there was any.
@@ -108,6 +112,10 @@ impl Rate {
                         self.push(self.last.map(|s| s * 0.95));
                     }
                 }
+            }
+            if self.silent >= TAPS {
+                self.at += self.step;
+                continue;
             }
             let p = self.at as f32 * PHASES as f32;
             // Just below 1 rounds up to 1, which is one row too far.

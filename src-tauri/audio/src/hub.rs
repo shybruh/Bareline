@@ -12,6 +12,7 @@ use crate::tap::{self, Listen};
 use crate::vst::{Plugins, Status, Want};
 use crate::win::devices::{self, Device, Flow};
 use crate::win::effect;
+use crate::win::news::News;
 use crate::win::process::{self, Tree};
 use crate::win::saved;
 use crate::win::sessions::{self, Session};
@@ -80,6 +81,7 @@ pub struct Hub {
     /// For whoever records. Taken once.
     pub listen: Mutex<Option<Listen>>,
     wake: Sender<()>,
+    seen: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -90,12 +92,14 @@ impl Hub {
     pub fn start(folder: PathBuf, changed: impl Fn(&World) + Send + 'static) -> (Self, Monitor) {
         let meters = Arc::new(Meters::default());
         let (tx, rx): (Vec<_>, Vec<_>) = (0..SCOPES).map(|_| RingBuffer::new(16_384)).unzip();
-        let (tap, listen) = tap::tap();
+        let (tap, mut listen) = tap::tap();
         let mixer = Mixer::new(meters.clone(), tx.try_into().ok().expect("one per scope"), tap);
         let remote = Remote::default();
         let monitor = Monitor::new(meters.clone(), rx, remote.clone());
 
         let (wake, woken) = mpsc::channel();
+        listen.wake = Some(wake.clone());
+        let (seen, recording) = (Arc::new(AtomicBool::new(true)), listen.flag());
         let state = Arc::new(Mutex::new(None));
         let world = Arc::new(Mutex::new(World::default()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -107,18 +111,25 @@ impl Hub {
         };
         let thread = {
             let (state, world, wake, stop) = (state.clone(), world.clone(), wake.clone(), stop.clone());
-            let plugins = plugins.clone();
+            let (plugins, seen) = (plugins.clone(), seen.clone());
             thread::spawn(move || {
                 init_thread();
-                Keeper::new(Engine::start(mixer), wake, remote, plugins).run(woken, &state, &world, &stop, changed)
+                Keeper::new(Engine::start(mixer), wake, remote, plugins, seen, recording).run(woken, &state, &world, &stop, changed)
             })
         };
-        (Self { state, world, meters, plugins, listen: Mutex::new(Some(listen)), wake, stop, thread: Some(thread) }, monitor)
+        (Self { state, world, meters, plugins, listen: Mutex::new(Some(listen)), wake, seen, stop, thread: Some(thread) }, monitor)
     }
 
     pub fn set(&self, state: State) {
         *self.state.lock().unwrap() = Some(state);
         let _ = self.wake.send(());
+    }
+
+    /// Is anyone looking? If not, there is less to keep up to date.
+    pub fn seen(&self, on: bool) {
+        if self.seen.swap(on, Relaxed) != on {
+            let _ = self.wake.send(());
+        }
     }
 
     pub fn world(&self) -> World {
@@ -166,6 +177,8 @@ struct Keeper {
     remote: Remote,
     plugins: Arc<Plugins>,
     detour: Option<Detour>,
+    seen: Arc<AtomicBool>,
+    recording: Arc<AtomicBool>,
 }
 
 #[derive(Clone)]
@@ -191,12 +204,25 @@ struct Effect {
 
 const SCAN: Duration = Duration::from_millis(500);
 const DEVICES: Duration = Duration::from_secs(2);
+/// While nobody is looking, `News` says when to look. This is in case it misses
+/// something.
+const SCAN_UNSEEN: Duration = Duration::from_secs(15);
+const DEVICES_UNSEEN: Duration = Duration::from_secs(30);
+/// An app that just opened sound may take a moment to settle.
+const BUSY: Duration = Duration::from_secs(2);
 
 /// Windows' own mixer process, and Sonar's, which plays what others give it.
 const NOT_APPS: [&str; 2] = ["audiodg.exe", "steelseriessonar.exe"];
 
 impl Keeper {
-    fn new(engine: Engine, wake: Sender<()>, remote: Remote, plugins: Arc<Plugins>) -> Self {
+    fn new(
+        engine: Engine,
+        wake: Sender<()>,
+        remote: Remote,
+        plugins: Arc<Plugins>,
+        seen: Arc<AtomicBool>,
+        recording: Arc<AtomicBool>,
+    ) -> Self {
         Self {
             engine,
             wake,
@@ -214,6 +240,8 @@ impl Keeper {
             remote,
             plugins,
             detour: None,
+            seen,
+            recording,
         }
     }
 
@@ -230,6 +258,9 @@ impl Keeper {
         let mut state: Option<State> = None;
         let mut scan_at = Instant::now();
         let mut devices_at = Instant::now();
+        let mut busy_until = Instant::now() + BUSY;
+        let mut was_seen = false;
+        let mut news = News::new(self.wake.clone());
         while !stop.load(Relaxed) {
             let now = Instant::now();
             let fresh = shared.lock().unwrap().take();
@@ -237,9 +268,17 @@ impl Keeper {
             if has_fresh {
                 state = fresh;
             }
-            if now >= devices_at {
-                devices_at = now + DEVICES;
-                self.outputs = devices::list(Flow::Output).unwrap_or_default();
+            let seen = self.seen.load(Relaxed);
+            let quick = seen || now < busy_until;
+            let opened = seen && !was_seen;
+            was_seen = seen;
+            if news.devices_changed() || opened || now >= devices_at {
+                devices_at = now + if quick { DEVICES } else { DEVICES_UNSEEN };
+                let outputs = devices::list(Flow::Output).unwrap_or_default();
+                if outputs != self.outputs {
+                    self.outputs = outputs;
+                    news.follow_outputs();
+                }
                 self.inputs = devices::list(Flow::Input).unwrap_or_default();
                 self.find_effect(state.as_ref());
             }
@@ -248,9 +287,9 @@ impl Keeper {
                 self.connect(s);
             }
             if has_fresh || now >= scan_at {
-                scan_at = Instant::now() + SCAN;
+                scan_at = Instant::now() + if quick { SCAN } else { SCAN_UNSEEN };
                 if !CLOSING.load(Relaxed) {
-                    let _ = self.scan(state.as_ref());
+                    let _ = self.scan(state.as_ref(), news.sessions());
                 }
             }
 
@@ -261,13 +300,14 @@ impl Keeper {
                 changed(&latest);
             }
 
-            match woken.recv_timeout(scan_at.saturating_duration_since(Instant::now())) {
+            match woken.recv_timeout(scan_at.saturating_duration_since(Instant::now()).min(SCAN)) {
                 Ok(()) => {
                     // Dragging a knob sends plenty of these; take them in one go.
                     // A leak also lands here and must not wait for the next scan.
                     while woken.try_recv().is_ok() {}
                     if shared.lock().unwrap().is_none() {
                         scan_at = Instant::now();
+                        busy_until = scan_at + BUSY;
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -346,7 +386,10 @@ impl Keeper {
 
         let input = s.channel(ChannelId::Mic).and_then(|c| c.input.clone()).unwrap_or(NONE.into());
         let device = Some(input.clone()).filter(|d| Self::plugged(&self.inputs, d));
-        let want = input != NONE && self.inputs.iter().any(|d| d.plugged);
+        // Other apps get the mic from Windows, so ours can stay closed until
+        // someone here wants to hear or see it.
+        let used = self.seen.load(Relaxed) || self.recording.load(Relaxed) || s.listening || self.sinks.contains_key(&MIC);
+        let want = used && input != NONE && self.inputs.iter().any(|d| d.plugged);
         let good = match &self.mic {
             Some(m) => want && m.device == device && m.io.alive(),
             None => !want,
@@ -360,6 +403,8 @@ impl Keeper {
                 let (io, feed) = Source::mic(id, MIC, device.clone());
                 self.engine.send(Msg::AddFeed(feed));
                 self.mic = Some(Running { id, device, io });
+                // Windows only runs the effect while a mic is open.
+                self.effect.since = self.effect.since.map(|_| Instant::now());
             }
         }
     }
@@ -415,7 +460,7 @@ impl Keeper {
         let Some(since) = e.since else { return MicEffect::Off };
         if self.remote.lock().unwrap().is_some() {
             if e.current { MicEffect::On } else { MicEffect::Old }
-        } else if since.elapsed() > Duration::from_secs(5) {
+        } else if self.mic.is_some() && since.elapsed() > Duration::from_secs(5) {
             MicEffect::Broken
         } else {
             MicEffect::On
@@ -434,11 +479,11 @@ impl Keeper {
     }
 
     /// Takes over the apps the user picked and lets go of all others.
-    fn scan(&mut self, state: Option<&State>) -> Result<()> {
+    fn scan(&mut self, state: Option<&State>, sessions: Vec<Session>) -> Result<()> {
         // An app that closes while quiet leaves our volume behind in Windows.
         // Fine while we run; `restore_all` puts it right when we stop.
         self.known.clear();
-        for session in sessions::list()? {
+        for session in sessions {
             let exe = self.name(session.pid).exe.clone();
             if exe.is_empty() || NOT_APPS.contains(&exe.as_str()) {
                 continue;

@@ -5,6 +5,7 @@ use crate::dsp::Frame;
 use crate::settings::CHANNELS;
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::atomic::{AtomicBool, Ordering::*};
+use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 
@@ -39,17 +40,26 @@ pub struct Tap {
 pub struct Listen {
     on: Arc<AtomicBool>,
     pub rx: Consumer<Moment>,
+    /// Told when a recording starts or ends.
+    pub(crate) wake: Option<Sender<()>>,
 }
 
 pub fn tap() -> (Tap, Listen) {
     let (tx, rx) = RingBuffer::new(ROOM);
     let on = Arc::new(AtomicBool::new(false));
-    (Tap { on: on.clone(), tx }, Listen { on, rx })
+    (Tap { on: on.clone(), tx }, Listen { on, rx, wake: None })
 }
 
 impl Listen {
+    pub(crate) fn flag(&self) -> Arc<AtomicBool> {
+        self.on.clone()
+    }
+
     pub fn listen(&self, on: bool) {
         self.on.store(on, Release);
+        if let Some(wake) = &self.wake {
+            let _ = wake.send(());
+        }
     }
 }
 

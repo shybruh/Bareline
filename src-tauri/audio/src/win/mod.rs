@@ -2,6 +2,7 @@
 
 pub mod devices;
 pub mod effect;
+pub mod news;
 pub mod process;
 pub mod registry;
 pub mod saved;

@@ -5,16 +5,16 @@ release
 *.log
 *.tsbuildinfo
 
-# Rust
+
 src-tauri/target
 src-tauri/gen
 
-# The updater's private key must never be here
+
 *.key
 *.key.pub
 .env*
 
-# Editors and systems
+
 .vscode/*
 !.vscode/extensions.json
 .idea

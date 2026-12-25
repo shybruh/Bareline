@@ -10,6 +10,7 @@ pub struct Session {
     pub pid: u32,
     /// Unique to this session; a restarted app gets a new one.
     pub key: String,
+    pub device: String,
     /// Playing right now, not just open.
     pub active: bool,
     channels: IChannelAudioVolume,
@@ -39,17 +40,17 @@ pub fn list() -> Result<Vec<Session>> {
         let all = devices::enumerator()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
         for i in 0..all.GetCount()? {
             // A device can vanish halfway through; skip it and carry on.
-            let _ = all.Item(i).and_then(|d| on_device(&d.Activate(CLSCTX_ALL, None)?, &mut out));
+            let _ = all.Item(i).and_then(|d| on_device(&d.Activate(CLSCTX_ALL, None)?, &devices::id_of(&d)?, &mut out));
         }
     }
     Ok(out)
 }
 
-pub(super) fn on_device(manager: &IAudioSessionManager2, out: &mut Vec<Session>) -> Result<()> {
-    unsafe { collect(manager, out) }
+pub(super) fn on_device(manager: &IAudioSessionManager2, device: &str, out: &mut Vec<Session>) -> Result<()> {
+    unsafe { collect(manager, device, out) }
 }
 
-unsafe fn collect(manager: &IAudioSessionManager2, out: &mut Vec<Session>) -> Result<()> {
+unsafe fn collect(manager: &IAudioSessionManager2, device: &str, out: &mut Vec<Session>) -> Result<()> {
     let me = std::process::id();
     let all = manager.GetSessionEnumerator()?;
     for i in 0..all.GetCount()? {
@@ -63,7 +64,7 @@ unsafe fn collect(manager: &IAudioSessionManager2, out: &mut Vec<Session>) -> Re
         let raw = control.GetSessionInstanceIdentifier()?;
         let key = raw.to_string().unwrap_or_default();
         CoTaskMemFree(Some(raw.0 as _));
-        out.push(Session { pid, key, active: state == AudioSessionStateActive, channels: control.cast()? });
+        out.push(Session { pid, key, device: device.to_owned(), active: state == AudioSessionStateActive, channels: control.cast()? });
     }
     Ok(())
 }

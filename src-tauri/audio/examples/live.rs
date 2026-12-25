@@ -1,5 +1,6 @@
 //! End-to-end check on real devices. Only takes over copies of itself, which
-//! play a tone at -50 dB. Every other app is left alone.
+//! play a tone at -80 dB. Every other app is left alone.
+use bareline_audio::dsp::eq::BandKind;
 use bareline_audio::settings::*;
 use bareline_audio::win::{init_thread, sessions, stream::{Capture, Playback}, RATE};
 use bareline_audio::{guard, Hub};
@@ -15,7 +16,7 @@ fn tone(freq: f32) {
     let mut n = 0u64;
     while start.elapsed() < Duration::from_secs(50) {
         out.write(100, |buf| for f in buf {
-            let s = (n as f64 * freq as f64 * std::f64::consts::TAU / RATE as f64).sin() as f32 * 0.00316;
+            let s = (n as f64 * freq as f64 * std::f64::consts::TAU / RATE as f64).sin() as f32 * 0.0001;
             n += 1;
             *f = [s, s];
         }).unwrap();
@@ -43,7 +44,10 @@ fn gain_of(pid: u32) -> f32 {
 
 fn state(chat: &str) -> State {
     let ch = |id, name: &str, output: &str| Channel {
-        id, name: name.into(), volume: 100.0, muted: false, input: None, output: output.into(), chain: vec![], preset: String::new(), bands: vec![],
+        id, name: name.into(), volume: 100.0, muted: false, input: None, output: output.into(), preset: String::new(),
+        // Hardly does anything, but enough for Bareline to play the app itself.
+        chain: vec![Plugin { kind: "eq".into(), on: true, values: Default::default(), vst: None }],
+        bands: vec![UiBand { id: 1, kind: BandKind::Peak, freq: 20.0, gain: 0.1, q: 10.0, on: true }],
     };
     State {
         channels: vec![ch(ChannelId::Game, "Game", "main"), ch(ChannelId::Chat, "Chat", chat), ch(ChannelId::Media, "Media", "main"), ch(ChannelId::Mic, "Mic", "none")],
@@ -76,10 +80,61 @@ fn main() {
             for a in w.apps { println!("{} -> {:?}", a.id, a.guess); }
             return;
         }
+        // What a stream of the app hears, with and without effects. At -80 dB.
+        Some("stream") => {
+            init_thread();
+            let mut a = me(&["tone", "440"]);
+            ms(700);
+            let app = Capture::app(a.id()).unwrap();
+            let (hub, mut mon) = Hub::start(std::env::temp_dir().join("bareline-live"), |_| {});
+            let mut listen = hub.listen.lock().unwrap().take().unwrap();
+            listen.listen(true);
+            let mut check = |what: &str, st: &State| {
+                hub.set(st.clone());
+                ms(1500);
+                // What waited since the last check.
+                hear(&app, 300);
+                mon.frame();
+                while listen.rx.pop().is_ok() {}
+                let x = loudest(&hear(&app, 700));
+                let mut clip = vec![];
+                while let Ok(m) = listen.rx.pop() { clip.push(m.sound[0][0]); }
+                let f = mon.frame();
+                println!("{what:<14} stream {x:>6.1} dB, clip {:>6.1} dB, meters {:>6.1} and {:>6.1} dB, volume {:e}, replaced {:?}",
+                    loudest(&clip), 20.0 * f[0].max(1e-6).log10(), 20.0 * f[8].max(1e-6).log10(), gain_of(a.id()), hub.world().replaced);
+            };
+            let effects = state("main");
+            let mut plain = effects.clone();
+            plain.channels[0].chain.clear();
+            check("plain", &plain);
+            plain.channels[0].volume = 70.7;
+            check("fader half", &plain);
+            plain.channels[0].muted = true;
+            check("muted", &plain);
+            plain.channels[0].muted = false;
+            check("effects", &effects);
+            check("fader again", &plain);
+            drop(hub);
+            println!("after closing, volume {}", gain_of(a.id()));
+            let mut host = me(&["host", "plain"]);
+            let mut watch = me(&["guard", &host.id().to_string()]);
+            ms(2000);
+            print!("in another process {:e}, ", gain_of(a.id()));
+            host.kill().unwrap(); host.wait().unwrap();
+            let _ = watch.wait();
+            println!("killed {}", gain_of(a.id()));
+            a.kill().unwrap(); a.wait().unwrap();
+            return;
+        }
         Some("host") => {
             init_thread();
             let (hub, _m) = Hub::start(std::env::temp_dir().join("bareline-live"), |_| {});
-            hub.set(state("main"));
+            let mut st = state("main");
+            if args.len() > 1 {
+                st.channels[0].chain.clear();
+                st.channels[0].volume = 70.7;
+            }
+            hub.set(st);
             return ms(30_000);
         }
         Some("soak") => {
@@ -125,9 +180,9 @@ fn main() {
     hear(&cap, 2500);
     println!("app turned down to {:e} (want 1.0407e-4)", gain_of(a.id()));
     let x = hear(&cap, 1000);
-    println!("bareline plays 440 Hz at {:.2} dB (want -50)", loudest(&x));
+    println!("bareline plays 440 Hz at {:.2} dB (want -80)", loudest(&x));
     let worst = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
-    println!("biggest step {worst:.6} (clean is 0.000182)");
+    println!("biggest step {worst:.7} (clean is 0.0000058)");
 
     host.kill().unwrap(); host.wait().unwrap();
     ms(500);
@@ -139,7 +194,7 @@ fn main() {
     ms(1500);
     mon.frame(); ms(100);
     let f = mon.frame();
-    println!("meter {:.1} dB (want -50), gaps {}", 20.0 * f[0].log10(), hub.meters.gaps.load(std::sync::atomic::Ordering::Relaxed));
+    println!("meter {:.1} dB (want -80), gaps {}", 20.0 * f[0].log10(), hub.meters.gaps.load(std::sync::atomic::Ordering::Relaxed));
     println!("app listed: {:?}", hub.world().apps.iter().find(|a| a.id == "live.exe"));
     a.kill().unwrap(); a.wait().unwrap();
     ms(1200);
@@ -152,7 +207,7 @@ fn main() {
     let mut host = me(&["host"]);
     let cap = Capture::app(host.id()).unwrap();
     println!("before the launch {:.1} dB", loudest(&hear(&cap, 3000)[96_000..]));
-    println!("loudest during it {:.1} dB (one tone is -50, two are -44)", loudest(&hear(&cap, 5000)));
+    println!("loudest during it {:.1} dB (one tone is -80, two are -74)", loudest(&hear(&cap, 5000)));
     println!("launcher left alone: {}", gain_of(l.id()));
     host.kill().unwrap(); host.wait().unwrap();
     let _ = l.kill(); let _ = l.wait();

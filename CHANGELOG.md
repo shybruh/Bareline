@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Audio
+- Apps can be heard when you stream them on Discord, as long as their channel has no effects and plays on Main
+- A mark on channels whose apps have no sound in a stream
+- Less work when a channel has no effects
+
 ## [0.1.3] - 2026-12-26
 
 ### Clips

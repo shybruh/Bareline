@@ -1,6 +1,7 @@
 //! The mixer as the UI saves it, and the flat copy the audio thread uses.
 
 use crate::dsp::eq::{Band, BandKind, MAX_BANDS};
+use crate::dsp::Fx;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -137,6 +138,8 @@ pub struct Chain {
 pub struct Strip {
     pub gain: f32,
     pub to_main: bool,
+    /// Windows plays these apps itself; we only listen in.
+    pub direct: bool,
     pub chain: Chain,
 }
 
@@ -171,7 +174,7 @@ impl Default for Chain {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { strips: [Strip { gain: 0.0, to_main: false, chain: Chain::default() }; CHANNELS], main_gain: 0.0 }
+        Self { strips: [Strip { gain: 0.0, to_main: false, direct: false, chain: Chain::default() }; CHANNELS], main_gain: 0.0 }
     }
 }
 
@@ -221,6 +224,15 @@ impl Chain {
     pub fn uses_vst(&self) -> bool {
         (0..VSTS).any(|i| self.vst[i] != 0 && self.on[FX + i])
     }
+
+    /// Does this change the sound at all? A flat EQ doesn't.
+    pub fn changes_sound(&self) -> bool {
+        let built_in = self.order[..self.len].iter().any(|&fx| {
+            let fx = fx as usize;
+            fx < FX && self.on[fx] && (fx != Fx::Eq as usize || self.bands.iter().any(Band::changes_sound))
+        });
+        built_in || self.uses_vst()
+    }
 }
 
 impl State {
@@ -236,9 +248,30 @@ impl State {
             s.strips[c.id as usize] = Strip {
                 gain: if c.muted || soloed_out { 0.0 } else { fader(c.volume) },
                 to_main: if mic { self.listening } else { c.output == TO_MAIN },
+                direct: false,
                 chain: Chain::new(&c.chain, &c.bands, &slot),
             };
         }
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flat_eq_changes_nothing() {
+        let plugin = |kind: &str, on| Plugin { kind: kind.into(), on, values: HashMap::new(), vst: None };
+        let band = |kind, gain, on| UiBand { id: 1, kind, freq: 1000.0, gain, q: 1.0, on };
+        let changes = |p: Plugin, b: UiBand| Chain::new(&[p], &[b], |_| 0).changes_sound();
+        let flat = || band(BandKind::Peak, 0.0, true);
+        assert!(!changes(plugin("eq", true), flat()));
+        assert!(changes(plugin("eq", true), band(BandKind::Lowshelf, 3.0, true)));
+        assert!(changes(plugin("eq", true), band(BandKind::Lowcut, 0.0, true)));
+        assert!(!changes(plugin("eq", true), band(BandKind::Lowcut, 0.0, false)));
+        assert!(!changes(plugin("eq", false), band(BandKind::Peak, 3.0, true)));
+        assert!(changes(plugin("comp", true), flat()));
+        assert!(!changes(plugin("comp", false), flat()));
     }
 }

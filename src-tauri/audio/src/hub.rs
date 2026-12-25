@@ -2,7 +2,7 @@
 //! devices come and go.
 
 use crate::detour::Detour;
-use crate::io::{Engine, Msg, Sink, Source, QUIET};
+use crate::io::{is_marked, marked, Engine, Msg, Sink, Source, QUIET};
 use crate::link::{self, Link, MicSettings};
 use crate::mixer::{Meters, Mixer, SCOPES};
 use crate::monitor::Monitor;
@@ -50,6 +50,9 @@ pub struct World {
     pub outputs: Vec<DeviceInfo>,
     pub inputs: Vec<DeviceInfo>,
     pub mic: MicEffect,
+    /// Channels whose apps we play ourselves. Whoever listens to such an app,
+    /// as Discord does to stream it, hears nothing.
+    pub replaced: Vec<ChannelId>,
     /// By key.
     pub plugins: BTreeMap<String, Status>,
 }
@@ -151,7 +154,7 @@ impl Drop for Hub {
 struct Known {
     session: Session,
     exe: String,
-    quiet: bool,
+    gain: f32,
 }
 
 struct Running<T> {
@@ -171,6 +174,13 @@ struct Keeper {
     mic: Option<Running<Source>>,
     sinks: HashMap<usize, Running<Sink>>,
     main: Option<Option<String>>,
+    /// What Windows plays on unless told otherwise.
+    default_output: Option<String>,
+    /// How loud Windows should play the apps of a channel that needs nothing
+    /// from us. None if we play them.
+    direct: [Option<f32>; CHANNELS],
+    /// Channels with an app that plays somewhere other than main.
+    elsewhere: [bool; CHANNELS],
     outputs: Vec<Device>,
     inputs: Vec<Device>,
     effect: Effect,
@@ -237,6 +247,9 @@ impl Keeper {
             mic: None,
             sinks: HashMap::new(),
             main: None,
+            default_output: None,
+            direct: [None; CHANNELS],
+            elsewhere: [false; CHANNELS],
             outputs: Vec::new(),
             inputs: Vec::new(),
             effect: Effect::default(),
@@ -283,6 +296,7 @@ impl Keeper {
                     news.follow_outputs();
                 }
                 self.inputs = devices::list(Flow::Input).unwrap_or_default();
+                self.default_output = devices::default_id(Flow::Output).ok();
                 self.find_effect(state.as_ref());
             }
             self.watch_effect();
@@ -292,7 +306,11 @@ impl Keeper {
             if has_fresh || now >= scan_at {
                 scan_at = Instant::now() + if quick { SCAN } else { SCAN_UNSEEN };
                 if !CLOSING.load(Relaxed) {
+                    let before = self.elsewhere;
                     let _ = self.scan(state.as_ref(), news.sessions());
+                    if self.elsewhere != before {
+                        scan_at = Instant::now();
+                    }
                 }
             }
 
@@ -360,6 +378,10 @@ impl Keeper {
             // What we record has already been through the effect.
             settings.strips[MIC].chain = Chain::default();
             settings.strips[MIC].gain = 1.0;
+        }
+        for (i, strip) in settings.strips.iter_mut().enumerate() {
+            strip.direct = i != MIC && strip.to_main && !self.elsewhere[i] && !strip.chain.changes_sound();
+            self.direct[i] = strip.direct.then(|| marked(strip.gain * settings.main_gain));
         }
         self.engine.send(Msg::Settings(settings));
 
@@ -501,8 +523,8 @@ impl Keeper {
             if exe == "msedgewebview2.exe" && Tree::now()?.is_inside(session.pid, std::process::id()) {
                 continue;
             }
-            let quiet = is_quiet(&session);
-            self.known.insert(session.key.clone(), Known { session, exe, quiet });
+            let gain = session.gain().unwrap_or(1.0);
+            self.known.insert(session.key.clone(), Known { session, exe, gain });
         }
         let running: Vec<u32> = self.known.values().map(|k| k.session.pid).collect();
         self.names.retain(|pid, _| running.contains(pid));
@@ -511,6 +533,17 @@ impl Keeper {
             let a = state?.apps.iter().find(|a| a.id == exe && a.channel != ChannelId::Mic)?;
             Some(a.channel as usize)
         };
+        let main = self.main.clone().flatten().or_else(|| self.default_output.clone());
+        self.elsewhere = [false; CHANNELS];
+        for k in self.known.values() {
+            let Some(ch) = channel_of(&k.exe) else { continue };
+            // One that is playing says more than those that are only open.
+            let of_app = || self.known.values().filter(|o| o.exe == k.exe);
+            let playing = of_app().any(|o| o.session.active);
+            let here = |o: &Known| Some(&o.session.device) == main.as_ref();
+            self.elsewhere[ch] |= if playing { k.session.active && !here(k) } else { !of_app().any(here) };
+        }
+
         let mut want: HashMap<u32, usize> =
             self.known.values().filter_map(|k| Some((k.session.pid, channel_of(&k.exe)?))).collect();
         if !want.is_empty() {
@@ -522,6 +555,25 @@ impl Keeper {
                 !tree.is_inside(me, pid) && !running.iter().any(|&other| other != pid && tree.is_inside(other, pid))
             });
         }
+
+        // Sound that Windows plays itself only matters to a recording or a meter.
+        let listening = self.seen.load(Relaxed) || self.recording.load(Relaxed);
+        let level = |ch: usize| self.direct[ch].unwrap_or(QUIET);
+        for k in self.known.values_mut() {
+            let gain = match channel_of(&k.exe) {
+                Some(ch) if self.direct[ch].is_some() || want.contains_key(&k.session.pid) => level(ch),
+                _ => 1.0,
+            };
+            if let Some((_, r)) = self.captured.get(&k.session.pid) {
+                r.io.set_level(gain);
+            }
+            // At full volume there is nothing to do but undo our own.
+            let differs = if gain == 1.0 { is_marked(k.gain) } else { k.gain != gain };
+            if differs && k.session.set_gain(gain).is_ok() {
+                k.gain = gain;
+            }
+        }
+        want.retain(|_, ch| listening || self.direct[*ch].is_none());
 
         // Let go before taking over, so nothing is heard twice.
         let old: Vec<u32> = self
@@ -535,16 +587,10 @@ impl Keeper {
                 self.engine.send(Msg::DropFeed(r.id));
             }
         }
-        for k in self.known.values_mut() {
-            let quiet = want.contains_key(&k.session.pid);
-            if quiet != k.quiet && k.session.set_gain(if quiet { QUIET } else { 1.0 }).is_ok() {
-                k.quiet = quiet;
-            }
-        }
         for (pid, channel) in want {
             if !self.captured.contains_key(&pid) {
                 let id = self.id();
-                let (io, feed) = Source::app(id, channel, pid, self.wake.clone());
+                let (io, feed) = Source::app(id, channel, pid, self.direct[channel].unwrap_or(QUIET), self.wake.clone());
                 self.engine.send(Msg::AddFeed(feed));
                 self.captured.insert(pid, (channel, Running { id, device: None, io }));
             }
@@ -568,21 +614,33 @@ impl Keeper {
         let info = |list: &[Device]| {
             list.iter().map(|d| DeviceInfo { id: d.id.clone(), name: d.name.clone(), missing: !d.plugged }).collect()
         };
-        World { apps, outputs: info(&self.outputs), inputs: info(&self.inputs), mic: self.mic_effect(), plugins: self.plugins.status() }
+        let has_apps = |id| state.is_some_and(|s| s.apps.iter().any(|a| a.channel == id));
+        let replaced = [ChannelId::Game, ChannelId::Chat, ChannelId::Media]
+            .into_iter()
+            .filter(|&id| self.direct[id as usize].is_none() && has_apps(id))
+            .collect();
+        World {
+            apps,
+            outputs: info(&self.outputs),
+            inputs: info(&self.inputs),
+            mic: self.mic_effect(),
+            replaced,
+            plugins: self.plugins.status(),
+        }
     }
 }
 
-fn is_quiet(s: &Session) -> bool {
-    s.gain().is_ok_and(|g| (g / QUIET - 1.0).abs() < 1e-3)
+fn is_ours(s: &Session) -> bool {
+    s.gain().is_ok_and(is_marked)
 }
 
 /// Undoes the volume change on every app that still has it, open or closed.
 /// Says how many closed ones there were.
 pub fn restore_all() -> Result<usize> {
-    for s in sessions::list()?.iter().filter(|s| is_quiet(s)) {
+    for s in sessions::list()?.iter().filter(|s| is_ours(s)) {
         let _ = s.set_gain(1.0);
     }
-    saved::reset(QUIET)
+    saved::reset()
 }
 
 /// Windows is about to close everything: put volumes back while there is time.

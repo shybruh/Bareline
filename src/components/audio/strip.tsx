@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Plus } from "lucide-react"
+import { Plus, ScreenShareOff } from "lucide-react"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -20,6 +20,7 @@ export function Strip({
   name,
   color,
   selected,
+  replaced,
   onSelect,
   onDropApp,
   fader,
@@ -28,6 +29,8 @@ export function Strip({
   name: string
   color?: string
   selected?: boolean
+  /** Streaming one of its apps gives no sound. */
+  replaced?: boolean
   onSelect?: () => void
   onDropApp?: (id: string) => void
   fader: React.ReactNode
@@ -65,11 +68,19 @@ export function Strip({
           onClick={onSelect}
           className={cn(
             title,
-            "text-black outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-inset"
+            "flex items-center justify-between text-black outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-inset"
           )}
           style={{ background: color }}
         >
           {name}
+          {replaced && (
+            <span title="Streaming these apps on Discord has no sound while this channel has effects or its own output">
+              <ScreenShareOff
+                className="size-3.5"
+                aria-label="No sound in Discord streams"
+              />
+            </span>
+          )}
         </button>
       ) : (
         <div className={cn(title, "bg-secondary leading-6")}>{name}</div>

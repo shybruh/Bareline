@@ -25,6 +25,7 @@
 - Channels for game, chat, media and mic. Apps are sorted into them by themselves.
 - EQ, compressor, gate, noise suppression, de-esser, limiter, reverb, pitch and more, plus your own VST plugins.
 - Turn on **All apps** on the mic channel and everything that uses that mic hears your effects: Discord, games, OBS, your browser. There is no virtual mic to pick.
+- Streaming an app on Discord works while its channel has no effects and plays on Main. Channels where it doesn't are marked.
 
 ## Clips
 

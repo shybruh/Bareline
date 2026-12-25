@@ -155,6 +155,7 @@ export function AudioPage() {
             name={ch.name}
             color={channelColor(ch.id)}
             selected={ch.id === selected}
+            replaced={world.replaced.includes(ch.id)}
             onSelect={() => setSelected(ch.id)}
             onDropApp={isMic ? undefined : (id) => moveApp(id, ch.id)}
             fader={

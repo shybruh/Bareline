@@ -8,16 +8,57 @@ use crate::win::process::audio_priority;
 use crate::win::stream::{Capture, Playback};
 use crate::win::{init_thread, Result, RATE};
 use rtrb::{Consumer, Producer, RingBuffer};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-/// How far captured apps are turned down in Windows: 80 dB, which nobody can
-/// hear. What we capture is turned up by the same amount. An odd number on
-/// purpose, so we can tell our own changes from anyone else's.
+/// How far apps are turned down in Windows when we play them instead: 80 dB,
+/// which nobody can hear. What we capture is turned up by the same amount.
 pub const QUIET: f32 = 1.0407e-4;
+
+/// The last bits of `QUIET`. Every volume we set ends in these, so we can tell
+/// our own changes from anyone else's.
+const MARK: u32 = 0xffff;
+
+/// The nearest volume to `gain` that we would set.
+pub fn marked(gain: f32) -> f32 {
+    if gain >= 1.0 {
+        return 1.0;
+    }
+    if gain <= QUIET {
+        return QUIET;
+    }
+    f32::from_bits(gain.to_bits() & !MARK | QUIET.to_bits() & MARK)
+}
+
+pub fn is_marked(gain: f32) -> bool {
+    (QUIET..1.0).contains(&gain) && gain.to_bits() & MARK == QUIET.to_bits() & MARK
+}
+
+/// How far to turn a capture back up. When an app is turned down, what comes in
+/// is still the louder sound for a moment, and turning that up would hurt.
+struct Level {
+    now: f32,
+    /// Frames until a lower one counts.
+    wait: usize,
+}
+
+impl Level {
+    const HOLD: usize = RATE as usize / 16;
+
+    fn next(&mut self, want: f32, frames: usize) -> f32 {
+        if want >= self.now {
+            (self.now, self.wait) = (want, Self::HOLD);
+        } else if self.wait == 0 {
+            (self.now, self.wait) = (want, Self::HOLD);
+        } else {
+            self.wait = self.wait.saturating_sub(frames);
+        }
+        self.now
+    }
+}
 
 /// Louder than this after turning up means something that was not turned down
 /// got into the capture, such as a game the captured launcher just started.
@@ -62,23 +103,31 @@ impl Drop for Worker {
 }
 
 /// Something being recorded: an app or a microphone.
-pub struct Source(Worker);
+pub struct Source {
+    worker: Worker,
+    /// How loud Windows plays the app.
+    level: Arc<AtomicU32>,
+}
 
 impl Source {
-    pub fn app(id: u64, channel: usize, pid: u32, wake: Sender<()>) -> (Self, Feed) {
-        Self::start(id, channel, move |tx, stop| {
+    pub fn app(id: u64, channel: usize, pid: u32, level: f32, wake: Sender<()>) -> (Self, Feed) {
+        let level = Arc::new(AtomicU32::new(level.to_bits()));
+        let want = level.clone();
+        Self::start(id, channel, level, move |tx, stop| {
             let cap = Capture::app(pid)?;
             let mut deaf = 0usize;
+            let mut level = Level { now: 0.0, wait: 0 };
             while !stop.load(Relaxed) {
                 cap.read(100, |frames| {
-                    if peak(frames) > LEAK * QUIET {
+                    let level = level.next(f32::from_bits(want.load(Relaxed)), frames.len());
+                    if peak(frames) > LEAK * level {
                         if deaf == 0 {
                             let _ = wake.send(());
                         }
                         deaf = RATE as usize / 20;
                     }
                     for f in frames {
-                        let f = if deaf > 0 { [0.0; 2] } else { f.map(|s| s / QUIET) };
+                        let f = if deaf > 0 { [0.0; 2] } else { f.map(|s| s / level) };
                         let _ = tx.push(f);
                     }
                     deaf = deaf.saturating_sub(frames.len());
@@ -90,7 +139,7 @@ impl Source {
 
     /// None follows the Windows default.
     pub fn mic(id: u64, channel: usize, device: Option<String>) -> (Self, Feed) {
-        Self::start(id, channel, move |tx, stop| {
+        Self::start(id, channel, Default::default(), move |tx, stop| {
             let cap = match &device {
                 Some(d) => Capture::microphone(d)?,
                 None => Capture::follow_default()?,
@@ -109,6 +158,7 @@ impl Source {
     fn start(
         id: u64,
         channel: usize,
+        level: Arc<AtomicU32>,
         run: impl FnOnce(&mut Producer<Frame>, &AtomicBool) -> Result<()> + Send + 'static,
     ) -> (Self, Feed) {
         let (mut tx, rx) = RingBuffer::new(QUEUE);
@@ -116,11 +166,15 @@ impl Source {
             // On an error the thread ends and the hub starts a new one.
             let _ = run(&mut tx, stop);
         });
-        (Self(worker), Feed { id, channel, rate: Rate::new(rx, FEED_TARGET) })
+        (Self { worker, level }, Feed { id, channel, rate: Rate::new(rx, FEED_TARGET) })
+    }
+
+    pub fn set_level(&self, level: f32) {
+        self.level.store(level.to_bits(), Relaxed);
     }
 
     pub fn alive(&self) -> bool {
-        self.0.alive()
+        self.worker.alive()
     }
 }
 
@@ -296,5 +350,33 @@ pub fn flush_denormals() {
         std::arch::asm!("stmxcsr [{}]", in(reg) &mut csr);
         csr |= 0x8040;
         std::arch::asm!("ldmxcsr [{}]", in(reg) &csr);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn our_volumes_are_marked() {
+        assert!(is_marked(QUIET) && marked(0.0) == QUIET && marked(1.0) == 1.0);
+        for i in 1..1000 {
+            let g = i as f32 / 1000.0;
+            assert!(is_marked(marked(g)) && (marked(g) / g - 1.0).abs() < 0.01, "{g}");
+            assert!(!is_marked(g), "{g}");
+        }
+        assert!(!is_marked(0.0) && !is_marked(1.0));
+    }
+
+    #[test]
+    fn never_turns_up_too_early() {
+        let mut l = Level { now: 0.0, wait: 0 };
+        assert_eq!(l.next(1.0, 480), 1.0);
+        assert_eq!(l.next(QUIET, 480), 1.0);
+        for _ in 0..10 {
+            l.next(QUIET, 480);
+        }
+        assert_eq!(l.next(QUIET, 480), QUIET);
+        assert_eq!(l.next(0.5, 480), 0.5);
     }
 }

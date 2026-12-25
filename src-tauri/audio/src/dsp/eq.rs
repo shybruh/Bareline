@@ -25,6 +25,10 @@ pub struct Band {
 
 impl Band {
     pub const OFF: Band = Band { kind: BandKind::Peak, freq: 1000.0, gain: 0.0, q: 1.0, on: false };
+
+    pub fn changes_sound(&self) -> bool {
+        self.on && (self.gain != 0.0 || matches!(self.kind, BandKind::Lowcut | BandKind::Highcut))
+    }
 }
 
 /// Stereo second-order filter. f64 keeps low, narrow bands clean.

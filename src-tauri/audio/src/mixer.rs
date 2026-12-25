@@ -132,6 +132,8 @@ impl Mixer {
         let watched = self.meters.watched.load(Relaxed);
         let recording = self.tap.on();
         let mut take = [[[0.0; 2]; CHANNELS]; BLOCK];
+        // What Windows plays without us. Only for the meter.
+        let mut direct = [[0.0f32; 2]; BLOCK];
         for i in 0..CHANNELS {
             let mut buf = [[0.0; 2]; BLOCK];
             let buf = &mut buf[..n];
@@ -174,8 +176,8 @@ impl Mixer {
                         t[i] = f.map(|s| if s.is_finite() { s * strip.heard } else { 0.0 });
                     }
                 }
-                let to = if set.to_main { 1.0 } else { 0.0 };
-                for (f, m) in buf.iter_mut().zip(main.iter_mut()) {
+                let to = if set.to_main && !set.direct { 1.0 } else { 0.0 };
+                for ((f, m), d) in buf.iter_mut().zip(main.iter_mut()).zip(&mut direct) {
                     // About 5 ms, enough that faders and mutes don't click.
                     strip.gain += (set.gain - strip.gain) * 0.004;
                     strip.to_main += (to - strip.to_main) * 0.004;
@@ -185,12 +187,15 @@ impl Mixer {
                             f[c] = 0.0;
                         }
                         m[c] += f[c] * strip.to_main;
+                        if set.direct {
+                            d[c] += f[c];
+                        }
                     }
                 }
                 self.meters.peak(i, buf);
             } else {
                 strip.gain = set.gain;
-                strip.to_main = if set.to_main { 1.0 } else { 0.0 };
+                strip.to_main = if set.to_main && !set.direct { 1.0 } else { 0.0 };
             }
             for route in self.routes.iter_mut().filter(|r| r.channel == i) {
                 for f in buf.iter() {
@@ -205,16 +210,21 @@ impl Mixer {
         self.main_silent = if sound { 0 } else { (self.main_silent + n).min(TAIL) };
         if self.main_silent >= TAIL {
             self.main_gain = self.settings.main_gain;
-            return;
+        } else {
+            for f in main.iter_mut() {
+                self.main_gain += (self.settings.main_gain - self.main_gain) * 0.004;
+                f[0] *= self.main_gain;
+                f[1] *= self.main_gain;
+            }
+            // Several loud channels at once can add up past full scale.
+            self.guard.process(main);
         }
-        for f in main.iter_mut() {
-            self.main_gain += (self.settings.main_gain - self.main_gain) * 0.004;
-            f[0] *= self.main_gain;
-            f[1] *= self.main_gain;
+        for (d, m) in direct.iter_mut().zip(main.iter()) {
+            for c in 0..2 {
+                d[c] = d[c] * self.main_gain + m[c];
+            }
         }
-        // Several loud channels at once can add up past full scale.
-        self.guard.process(main);
-        self.meters.peak(CHANNELS, main);
+        self.meters.peak(CHANNELS, &direct[..n]);
     }
 }
 
@@ -266,6 +276,24 @@ mod tests {
         m.set(s);
         let out = settle(&mut m);
         assert!(peak(&out) < 1e-3);
+    }
+
+    #[test]
+    fn only_listens_in_on_direct_channels() {
+        let (mut m, meters) = mixer();
+        feed(&mut m, 0, 0.5);
+        let mut s = Settings { main_gain: 0.5, ..Default::default() };
+        s.strips[0].gain = 0.5;
+        s.strips[0].to_main = true;
+        s.strips[0].direct = true;
+        m.set(s);
+        settle(&mut m);
+        meters.take_peak(0, 0);
+        meters.take_peak(CHANNELS, 0);
+        let out = settle(&mut m);
+        assert_eq!(peak(&out), 0.0);
+        assert!((meters.take_peak(0, 0) - 0.25).abs() < 1e-3);
+        assert!((meters.take_peak(CHANNELS, 0) - 0.125).abs() < 1e-3);
     }
 
     #[test]

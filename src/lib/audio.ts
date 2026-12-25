@@ -40,6 +40,8 @@ type World = {
   outputs: Device[]
   inputs: Device[]
   mic: "off" | "on" | "old" | "broken"
+  /** Channels whose apps are silent to anyone who streams them. */
+  replaced: ChannelId[]
   plugins: Partial<Record<string, VstStatus>>
 }
 
@@ -58,6 +60,7 @@ const fake: { mixer: Mixer; world: World } = {
     outputs: OUTPUTS,
     inputs: INPUTS,
     mic: "off",
+    replaced: ["media"],
     plugins: {},
   },
 }

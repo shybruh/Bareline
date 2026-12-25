@@ -1,7 +1,7 @@
 //! Windows says when an app opens sound or a device comes or goes, so nobody
 //! has to keep asking.
 
-use super::devices::enumerator;
+use super::devices::{enumerator, id_of};
 use super::sessions::{self, Session};
 use super::Result;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -62,7 +62,7 @@ pub struct News {
     wake: Sender<()>,
     changed: Arc<AtomicBool>,
     devices: Option<(IMMDeviceEnumerator, IMMNotificationClient)>,
-    apps: Vec<(IAudioSessionManager2, IAudioSessionNotification)>,
+    apps: Vec<(IAudioSessionManager2, IAudioSessionNotification, String)>,
 }
 
 impl News {
@@ -88,9 +88,9 @@ impl News {
     /// Same as `sessions::list`, but without opening every device again.
     pub fn sessions(&self) -> Vec<Session> {
         let mut out = Vec::new();
-        for (manager, _) in &self.apps {
+        for (manager, _, device) in &self.apps {
             // A device can vanish halfway through; skip it and carry on.
-            let _ = sessions::on_device(manager, &mut out);
+            let _ = sessions::on_device(manager, device, &mut out);
         }
         out
     }
@@ -99,12 +99,13 @@ impl News {
         unsafe {
             let all = enumerator()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
             for i in 0..all.GetCount()? {
-                let Ok(manager) = all.Item(i).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)) else { continue };
+                let open = |d: IMMDevice| Ok((d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)?, id_of(&d)?));
+                let Ok((manager, device)) = all.Item(i).and_then(open) else { continue };
                 let client: IAudioSessionNotification = Apps(self.wake.clone()).into();
                 // Windows stays silent until the sessions have been counted once.
                 let counted = manager.GetSessionEnumerator().and_then(|s| s.GetCount());
                 if manager.RegisterSessionNotification(&client).is_ok() && counted.is_ok() {
-                    self.apps.push((manager, client));
+                    self.apps.push((manager, client, device));
                 }
             }
         }
@@ -112,7 +113,7 @@ impl News {
     }
 
     fn drop_apps(&mut self) {
-        for (manager, client) in self.apps.drain(..) {
+        for (manager, client, _) in self.apps.drain(..) {
             unsafe {
                 let _ = manager.UnregisterSessionNotification(&client);
             }

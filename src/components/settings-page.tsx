@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch"
 import type { Prefs } from "@/lib/prefs"
 import { version, type useUpdate } from "@/lib/update"
 
-function Section({
+function Panel({
   title,
   children,
 }: {
@@ -23,11 +23,11 @@ function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className="grid grid-cols-[9rem_1fr] gap-6 border-b py-7 last:border-0 [h1+&]:pt-0">
-      <h2 className="flex h-8 items-center self-start text-sm font-semibold">
+    <section className="overflow-hidden rounded-lg border bg-card">
+      <h2 className="flex h-8 items-center bg-muted px-4 text-xs font-semibold">
         {title}
       </h2>
-      <div className="flex flex-col gap-4">{children}</div>
+      <div className="flex flex-col gap-1.5 px-4 py-3">{children}</div>
     </section>
   )
 }
@@ -42,13 +42,16 @@ function Row({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex min-h-8 items-center justify-between gap-6 text-sm">
-      <span>
-        {label}
-        {note && (
-          <span className="ml-2 text-xs text-muted-foreground">{note}</span>
-        )}
-      </span>
+    <div className="flex min-h-8 items-center justify-between gap-4 text-sm">
+      <span className="shrink-0">{label}</span>
+      {note && (
+        <span
+          title={note}
+          className="mr-auto min-w-0 truncate text-xs text-muted-foreground"
+        >
+          {note}
+        </span>
+      )}
       {children}
     </div>
   )
@@ -66,19 +69,35 @@ function Pick({
   onChange?: (v: string) => void
 }) {
   return (
-    <Row label={label}>
-      <Select defaultValue={initial ?? options[0]} onValueChange={onChange}>
-        <SelectTrigger className="w-44" aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o} value={o}>
-              {o}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+    <Select defaultValue={initial ?? options[0]} onValueChange={onChange}>
+      <SelectTrigger className="w-40" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o} value={o}>
+            {o}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function Toggle({
+  label,
+  note,
+  on,
+  onChange,
+}: {
+  label: string
+  note?: string
+  on: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <Row label={label} note={note}>
+      <Switch checked={on} onCheckedChange={onChange} aria-label={label} />
     </Row>
   )
 }
@@ -134,7 +153,7 @@ function Hotkey({
     <Row label={label}>
       <Button
         variant="outline"
-        className="w-44"
+        className="w-40"
         title="Backspace clears it"
         onClick={() => setListening(true)}
         onBlur={() => setListening(false)}
@@ -201,158 +220,155 @@ export function SettingsPage({
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-2xl px-6 py-8">
-        <h1 className="sr-only">Settings</h1>
-        <Section title="Recording">
-          <Row label="Clip length">
-            <div className="flex w-64 items-center gap-4">
-              <Slider
-                aria-label="Clip length"
-                min={15}
-                max={300}
-                step={15}
-                value={[prefs.clipSeconds]}
-                onValueChange={([v]) => setPrefs({ clipSeconds: v })}
+      <h1 className="sr-only">Settings</h1>
+      <div className="mx-auto grid max-w-5xl grid-cols-2 gap-4 p-6">
+        <div className="flex min-w-0 flex-col gap-4 [&>:last-child]:grow">
+          <Panel title="Recording">
+            <Row label="Clip length">
+              <div className="flex w-56 items-center gap-3">
+                <Slider
+                  aria-label="Clip length"
+                  min={15}
+                  max={300}
+                  step={15}
+                  value={[prefs.clipSeconds]}
+                  onValueChange={([v]) => setPrefs({ clipSeconds: v })}
+                />
+                <span className="w-10 shrink-0 text-right tabular-nums">
+                  {prefs.clipSeconds}s
+                </span>
+              </div>
+            </Row>
+            <Row label="Resolution">
+              <Pick
+                label="Resolution"
+                options={["Same as game", "1440p", "1080p", "720p"]}
+                initial={prefs.height ? `${prefs.height}p` : undefined}
+                onChange={(v) => setPrefs({ height: parseInt(v) || 0 })}
               />
-              <span className="w-12 text-right text-muted-foreground tabular-nums">
-                {prefs.clipSeconds}s
-              </span>
-            </div>
-          </Row>
-          <Pick
-            label="Resolution"
-            options={["Same as game", "1440p", "1080p", "720p"]}
-            initial={prefs.height ? `${prefs.height}p` : undefined}
-            onChange={(v) => setPrefs({ height: parseInt(v) || 0 })}
-          />
-          <Pick
-            label="Frame rate"
-            options={["30 fps", "60 fps", "120 fps"]}
-            initial={`${prefs.fps} fps`}
-            onChange={(v) => setPrefs({ fps: parseInt(v) })}
-          />
-          <Pick
-            label="Encoder"
-            options={["H.264", "HEVC"]}
-            initial={prefs.codec === "hevc" ? "HEVC" : "H.264"}
-            onChange={(v) =>
-              setPrefs({ codec: v === "HEVC" ? "hevc" : "h264" })
-            }
-          />
-          <Row label="Folder" note={folder}>
-            <Button variant="outline" onClick={pick}>
-              <FolderOpen /> Change
-            </Button>
-          </Row>
-        </Section>
-        <Section title="Auto clip kills">
-          <Pick
-            label="Save a clip after"
-            options={KILL_CLIPS}
-            initial={KILL_CLIPS[prefs.killClips]}
-            onChange={(v) => setPrefs({ killClips: KILL_CLIPS.indexOf(v) })}
-          />
-          <Row
-            label="Counter-Strike 2"
-            note={prefs.cs2 && cs2Heard ? "Connected" : undefined}
-          >
-            <Switch
-              checked={prefs.cs2}
-              onCheckedChange={setCs2}
-              aria-label="Counter-Strike 2"
-            />
-          </Row>
-          <Row label="Overwatch">
-            <Switch
-              checked={prefs.overwatch}
-              onCheckedChange={(overwatch) => setPrefs({ overwatch })}
-              aria-label="Overwatch"
-            />
-          </Row>
-          <Row label="Valorant">
-            <Switch
-              checked={prefs.valorant}
-              onCheckedChange={(valorant) => setPrefs({ valorant })}
-              aria-label="Valorant"
-            />
-          </Row>
-          <Row label="League of Legends">
-            <Switch
-              checked={prefs.league}
-              onCheckedChange={(league) => setPrefs({ league })}
-              aria-label="League of Legends"
-            />
-          </Row>
-          <Row
-            label="Rocket League"
-            note={prefs.killClips ? "Clips every goal" : undefined}
-          >
-            <Switch
-              checked={prefs.rocketLeague}
-              onCheckedChange={setRocketLeague}
-              aria-label="Rocket League"
-            />
-          </Row>
-        </Section>
-        <Section title="Hotkeys">
-          <Hotkey
-            label="Save clip"
-            initial={prefs.clipKey}
-            onChange={(clipKey) => setPrefs({ clipKey })}
-          />
-          <Hotkey
-            label="Start or stop recording"
-            initial={prefs.recordKey}
-            onChange={(recordKey) => setPrefs({ recordKey })}
-          />
-          <Hotkey
-            label="Mute mic"
-            initial={prefs.micKey}
-            onChange={(micKey) => setPrefs({ micKey })}
-          />
-        </Section>
-        <Section title="App">
-          <Pick
-            label="Theme"
-            options={["Dark", "Light"]}
-            initial={prefs.theme}
-            onChange={(v) => setPrefs({ theme: v as Prefs["theme"] })}
-          />
-          <Row label="Start with Windows">
-            <Switch
-              checked={startup}
-              onCheckedChange={changeStartup}
-              aria-label="Start with Windows"
-            />
-          </Row>
-          <Row label="Close to tray">
-            <Switch
-              checked={prefs.closeToTray}
-              onCheckedChange={(closeToTray) => setPrefs({ closeToTray })}
-              aria-label="Close to tray"
-            />
-          </Row>
-          <Row label="Version" note={version}>
-            <div className="flex gap-2">
-              <Button variant="ghost" onClick={showNews}>
-                What's new
+            </Row>
+            <Row label="Frame rate">
+              <Pick
+                label="Frame rate"
+                options={["30 fps", "60 fps", "120 fps"]}
+                initial={`${prefs.fps} fps`}
+                onChange={(v) => setPrefs({ fps: parseInt(v) })}
+              />
+            </Row>
+            <Row label="Encoder">
+              <Pick
+                label="Encoder"
+                options={["H.264", "HEVC"]}
+                initial={prefs.codec === "hevc" ? "HEVC" : "H.264"}
+                onChange={(v) =>
+                  setPrefs({ codec: v === "HEVC" ? "hevc" : "h264" })
+                }
+              />
+            </Row>
+            <Row label="Folder" note={folder}>
+              <Button variant="outline" onClick={pick}>
+                <FolderOpen /> Change
               </Button>
-              {update.ready ? (
-                <Button onClick={update.install}>
-                  Restart to get {update.ready}
+            </Row>
+          </Panel>
+          <Panel title="App">
+            <Row label="Theme">
+              <Pick
+                label="Theme"
+                options={["Dark", "Light"]}
+                initial={prefs.theme}
+                onChange={(v) => setPrefs({ theme: v as Prefs["theme"] })}
+              />
+            </Row>
+            <Toggle
+              label="Start with Windows"
+              on={startup}
+              onChange={changeStartup}
+            />
+            <Toggle
+              label="Close to tray"
+              on={prefs.closeToTray}
+              onChange={(closeToTray) => setPrefs({ closeToTray })}
+            />
+            <Row label="Version" note={version}>
+              <div className="flex shrink-0 gap-2">
+                <Button variant="ghost" onClick={showNews}>
+                  What's new
                 </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  disabled={update.looking}
-                  onClick={update.look}
-                >
-                  {update.looking ? "Checking" : "Check for updates"}
-                </Button>
-              )}
-            </div>
-          </Row>
-        </Section>
+                {update.ready ? (
+                  <Button onClick={update.install}>
+                    Restart to get {update.ready}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    disabled={update.looking}
+                    onClick={update.look}
+                  >
+                    {update.looking ? "Checking" : "Check for updates"}
+                  </Button>
+                )}
+              </div>
+            </Row>
+          </Panel>
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 [&>:last-child]:grow">
+          <Panel title="Kills">
+            <Toggle
+              label="Counter-Strike 2"
+              note={prefs.cs2 && cs2Heard ? "Connected" : undefined}
+              on={prefs.cs2}
+              onChange={setCs2}
+            />
+            <Toggle
+              label="League of Legends"
+              on={prefs.league}
+              onChange={(league) => setPrefs({ league })}
+            />
+            <Toggle
+              label="Overwatch"
+              on={prefs.overwatch}
+              onChange={(overwatch) => setPrefs({ overwatch })}
+            />
+            <Toggle
+              label="Rocket League"
+              note={prefs.killClips ? "Clips every goal" : undefined}
+              on={prefs.rocketLeague}
+              onChange={setRocketLeague}
+            />
+            <Toggle
+              label="Valorant"
+              on={prefs.valorant}
+              onChange={(valorant) => setPrefs({ valorant })}
+            />
+            <div className="-mx-4 my-1.5 h-px bg-border" />
+            <Row label="Save a clip after">
+              <Pick
+                label="Save a clip after"
+                options={KILL_CLIPS}
+                initial={KILL_CLIPS[prefs.killClips]}
+                onChange={(v) => setPrefs({ killClips: KILL_CLIPS.indexOf(v) })}
+              />
+            </Row>
+          </Panel>
+          <Panel title="Hotkeys">
+            <Hotkey
+              label="Save clip"
+              initial={prefs.clipKey}
+              onChange={(clipKey) => setPrefs({ clipKey })}
+            />
+            <Hotkey
+              label="Start or stop recording"
+              initial={prefs.recordKey}
+              onChange={(recordKey) => setPrefs({ recordKey })}
+            />
+            <Hotkey
+              label="Mute mic"
+              initial={prefs.micKey}
+              onChange={(micKey) => setPrefs({ micKey })}
+            />
+          </Panel>
+        </div>
       </div>
     </div>
   )

@@ -5,6 +5,9 @@
 ### Clips
 - Rainbow Six Siege is found even if its anti-cheat hides where it is installed
 
+### App
+- Settings are arranged in panels and fit without scrolling
+
 ## [0.1.2] - 2026-12-26
 
 ### Audio

@@ -127,16 +127,26 @@ export async function setMicEffect(on: boolean, device: string) {
 }
 
 let found: Promise<FoundVst[]> | undefined
-/** Installed plugins. Looks once per start, unless asked to look again. */
+/** Installed effects. Looks once per start, unless asked to look again. */
 export const findVsts = (again = false) =>
   (found =
     (!again && found) ||
     (isTauri()
-      ? invoke<FoundVst[]>("vst_scan")
+      ? invoke<FoundVst[]>("vst_scan", { again })
       : Promise.resolve([
           { path: "a", name: "Example EQ", format: 3 },
           { path: "b", name: "Example compressor", format: 2 },
         ])))
+
+/** Called when instruments among new plugins have been left out. */
+export const onVsts = (changed: (vsts: FoundVst[]) => void) => {
+  if (!isTauri()) return () => {}
+  const off = listen<FoundVst[]>("vsts", ({ payload }) => {
+    found = Promise.resolve(payload)
+    changed(payload)
+  })
+  return () => void off.then((f) => f())
+}
 
 export const openVst = (key: string) => {
   if (isTauri()) void invoke("vst_open", { key })

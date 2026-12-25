@@ -40,8 +40,8 @@ struct Running {
     game: Window,
     name: String,
     options: Options,
-    /// The last failure that was written down.
-    told: Option<String>,
+    /// How many failures were written down.
+    told: u32,
     /// What the game itself tells.
     feed: Option<Feed>,
 }
@@ -343,10 +343,10 @@ fn watch(app: &AppHandle) {
             }
             r.options.seconds = wanted.seconds;
             let failed = !r.recorder.alive();
-            let error = r.recorder.report().error;
-            if error.is_some() && error != r.told {
-                note(app, &format!("video failed: {}", error.as_deref().unwrap_or_default()));
-                r.told = error;
+            let report = r.recorder.report();
+            if report.failures != r.told {
+                note(app, &format!("video failed: {}", report.error.as_deref().unwrap_or_default()));
+                r.told = report.failures;
             }
             // New settings have to wait for the end of a recording.
             let recording = r.recorder.recording();
@@ -418,7 +418,7 @@ fn watch(app: &AppHandle) {
             let app = app.clone();
             move |at| killed(&app, 1, at)
         });
-        let r = running.insert(Running { recorder, game: front, name: name.clone(), options: wanted, told: None, feed: None });
+        let r = running.insert(Running { recorder, game: front, name: name.clone(), options: wanted, told: 0, feed: None });
         tell(app, |s| (s.game, s.error) = (Some(name), None));
         if want {
             begin(app, r);

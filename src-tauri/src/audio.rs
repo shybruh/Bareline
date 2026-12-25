@@ -2,6 +2,7 @@
 
 use bareline_audio::settings::{ChannelId, State as Mixer};
 use bareline_audio::tap::Listen;
+use bareline_audio::vst::kind::{self, Kind, Kinds};
 use bareline_audio::vst::scan::{self, Found};
 use bareline_audio::win::process;
 use bareline_audio::{Hub, World};
@@ -16,6 +17,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const GUARD: &str = "--guard";
+pub const KIND: &str = "--plugin-kind";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Just over a second, which is how long a full meter takes to fall.
 const FALL: u32 = 60;
@@ -236,9 +238,37 @@ pub fn audio_frames(audio: State<Audio>, to: Channel<InvokeResponseBody>) {
     *audio.frames.lock().unwrap() = Some(to);
 }
 
+/// Installed effects. New plugins are all listed at first; once it is known
+/// which of them are instruments, the window gets a shorter list.
 #[tauri::command]
-pub async fn vst_scan() -> Vec<Found> {
-    tauri::async_runtime::spawn_blocking(scan::all).await.unwrap_or_default()
+pub async fn vst_scan(app: AppHandle, again: bool) -> Vec<Found> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let all = scan::all();
+        let file = app.path().app_config_dir().unwrap_or_default().join("plugin-kinds.json");
+        let kinds = Kinds::open(file);
+        let effects = kinds.effects(&all);
+        let new: Vec<Found> = all
+            .iter()
+            .filter(|p| kinds.of(p).is_none_or(|k| again && k == Kind::Unknown))
+            .cloned()
+            .collect();
+        if !new.is_empty() {
+            thread::spawn(move || sort_out(&app, kinds, &all, &new));
+        }
+        effects
+    })
+    .await
+    .unwrap_or_default()
+}
+
+fn sort_out(app: &AppHandle, mut kinds: Kinds, all: &[Found], new: &[Found]) {
+    static BUSY: Mutex<()> = Mutex::new(());
+    let (Ok(_busy), Ok(exe)) = (BUSY.try_lock(), std::env::current_exe()) else { return };
+    kinds.learn(new, |path| kind::ask(&exe, KIND, path));
+    if let Err(e) = kinds.save(all) {
+        eprintln!("could not save plugin kinds: {e}");
+    }
+    let _ = app.emit("vsts", kinds.effects(all));
 }
 
 /// Shows a plugin's own window.

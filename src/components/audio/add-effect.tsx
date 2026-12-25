@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Plus, RefreshCw } from "lucide-react"
 import { Popover } from "radix-ui"
-import { findVsts, type FoundVst } from "@/lib/audio"
+import { findVsts, onVsts, type FoundVst } from "@/lib/audio"
 import { PLUGINS, type PluginType } from "@/lib/plugins"
 import { cn } from "@/lib/utils"
 
@@ -27,6 +27,8 @@ export function AddEffect({
   const [at, setAt] = useState(0)
   const [found, setFound] = useState<FoundVst[] | null>(null)
   const list = useRef<HTMLDivElement>(null)
+
+  useEffect(() => onVsts(setFound), [])
 
   const look = (again = false) => {
     if (again) setFound(null)

@@ -2,10 +2,17 @@
 
 ## [Unreleased]
 
+### Audio
+- Instruments are left out of the plugin list
+
 ### Clips
+- A recording no longer splits in two when the game's window changes size
 - Valorant kills are found in 4:3 and stretched resolutions too
 - Games are found even if their anti-cheat hides where they are installed
 - Games that Windows recognises late no longer need a restart of Bareline
+
+### App
+- Popups have a close button
 
 ## [0.1.1] - 2026-12-25
 

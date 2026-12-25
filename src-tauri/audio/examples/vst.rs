@@ -68,6 +68,18 @@ fn main() {
             println!("{} plugins in {:?}", all.len(), t.elapsed());
             for f in all { println!("{} {}  {}", f.format, f.name, f.path); }
         }
+        "--plugin-kind" => vst::kind::answer(&args[1]),
+        // Runs every installed plugin for a moment.
+        "kinds" => {
+            use vst::kind::{ask, Kinds};
+            let (t, all, exe) = (Instant::now(), vst::scan::all(), std::env::current_exe().unwrap());
+            let mut kinds = Kinds::open(args[1].clone().into());
+            let new: Vec<_> = all.iter().filter(|p| kinds.of(p).is_none()).cloned().collect();
+            kinds.learn(&new, |path| ask(&exe, "--plugin-kind", path));
+            kinds.save(&all).unwrap();
+            println!("asked {} of {} in {:?}", new.len(), all.len(), t.elapsed());
+            for f in all { println!("{:?} {} {}", kinds.of(&f).unwrap(), f.format, f.name); }
+        }
         // Compares an Equalizer APO config with our own effects from a file
         // holding a channel's chain and bands.
         "compare" => {

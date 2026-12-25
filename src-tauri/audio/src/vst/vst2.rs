@@ -169,17 +169,30 @@ struct Sound {
 }
 unsafe impl Send for Sound {}
 
+unsafe fn start(path: &str) -> Result<*mut Effect, Failure> {
+    // Stays loaded for good: plugins often leave threads behind.
+    let dll = LoadLibraryExW(&HSTRING::from(path), None, LOAD_WITH_ALTERED_SEARCH_PATH).map_err(|_| Failure::Missing)?;
+    let entry = GetProcAddress(dll, s!("VSTPluginMain")).or_else(|| GetProcAddress(dll, s!("main"))).ok_or(Failure::Missing)?;
+    let entry: unsafe extern "C" fn(Callback) -> *mut Effect = std::mem::transmute(entry);
+    let fx = entry(callback);
+    if fx.is_null() || (*fx).magic != MAGIC || (*fx).dispatch.is_none() {
+        return Err(Failure::Refused);
+    }
+    Ok(fx)
+}
+
+/// Runs the plugin without opening it. Some only know their inputs once they
+/// are open, so having none proves nothing yet.
+pub unsafe fn is_instrument(path: &str) -> Option<bool> {
+    let fx = &*start(path).ok()?;
+    let synth = fx.flags & IS_SYNTH != 0;
+    (synth || fx.inputs > 0).then_some(synth)
+}
+
 impl Vst2 {
     pub fn load(path: &str, state: Option<&[u8]>) -> Result<Self, Failure> {
         unsafe {
-            // Stays loaded for good: plugins often leave threads behind.
-            let dll = LoadLibraryExW(&HSTRING::from(path), None, LOAD_WITH_ALTERED_SEARCH_PATH).map_err(|_| Failure::Missing)?;
-            let entry = GetProcAddress(dll, s!("VSTPluginMain")).or_else(|| GetProcAddress(dll, s!("main"))).ok_or(Failure::Missing)?;
-            let entry: unsafe extern "C" fn(Callback) -> *mut Effect = std::mem::transmute(entry);
-            let fx = entry(callback);
-            if fx.is_null() || (*fx).magic != MAGIC || (*fx).dispatch.is_none() {
-                return Err(Failure::Refused);
-            }
+            let fx = start(path)?;
             let shared = Arc::new(Shared::default());
             (*fx).ours = Arc::as_ptr(&shared);
             // Closed again by `Drop` from here on.

@@ -6,6 +6,7 @@
 
 mod crash;
 mod host;
+pub mod kind;
 pub mod scan;
 pub mod vst2;
 pub mod vst3;

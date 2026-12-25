@@ -8,7 +8,7 @@ use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Graphics::Direct3D11::{ID3D11Texture2D, D3D11_TEXTURE2D_DESC};
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::LibraryLoader::LoadLibraryW;
@@ -82,7 +82,16 @@ impl Screen {
             }
             return Ok(None);
         }
-        let texture = unsafe { frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()? };
+        let texture: ID3D11Texture2D = unsafe { frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()? };
+        let mut real = D3D11_TEXTURE2D_DESC::default();
+        unsafe { texture.GetDesc(&mut real) };
+        if (real.Width as i32) < size.Width || (real.Height as i32) < size.Height {
+            // While a window changes size, a picture can still be smaller than
+            // Windows says, and that would end the video.
+            drop(frame);
+            self.pool.Recreate(&self.device, FORMAT, 3, size)?;
+            return Ok(None);
+        }
         Ok(Some(Picture { texture, size: (size.Width as u32, size.Height as u32), _frame: frame }))
     }
 }

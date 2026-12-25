@@ -392,19 +392,39 @@ unsafe fn make<I: Interface>(factory: &ComPtr<IPluginFactory>, cid: &TUID) -> Op
     if done == kResultOk { ComPtr::from_raw(obj as *mut I) } else { None }
 }
 
+const SOUND: &str = "Audio Module Class";
+
+unsafe fn start(path: &str) -> Result<ComPtr<IPluginFactory>, Failure> {
+    let file = super::scan::binary(Path::new(path)).ok_or(Failure::Missing)?;
+    // Stays loaded for good: plugins often leave threads behind.
+    let dll = LoadLibraryExW(&HSTRING::from(file.as_path()), None, LOAD_WITH_ALTERED_SEARCH_PATH).map_err(|_| Failure::Missing)?;
+    if let Some(init) = GetProcAddress(dll, s!("InitDll")) {
+        let init: unsafe extern "system" fn() -> bool = std::mem::transmute(init);
+        init();
+    }
+    let get = GetProcAddress(dll, s!("GetPluginFactory")).ok_or(Failure::Missing)?;
+    let get: unsafe extern "system" fn() -> *mut IPluginFactory = std::mem::transmute(get);
+    ComPtr::from_raw(get()).ok_or(Failure::Refused)
+}
+
+/// Reads the plugin's own description, without making one.
+pub unsafe fn is_instrument(path: &str) -> Option<bool> {
+    let factory = start(path).ok()?.cast::<IPluginFactory2>()?;
+    let class = (0..factory.countClasses())
+        .filter_map(|i| {
+            let mut info: PClassInfo2 = std::mem::zeroed();
+            (factory.getClassInfo2(i, &mut info) == kResultOk).then_some(info)
+        })
+        .find(|info| text(&info.category) == SOUND)?;
+    let tags = text(&class.subCategories);
+    let has = |tag: &str| tags.split('|').any(|t| t == tag);
+    Some(has("Instrument") && !has("Fx"))
+}
+
 impl Vst3 {
     pub fn load(path: &str, state: Option<&[u8]>) -> Result<Self, Failure> {
         unsafe {
-            let file = super::scan::binary(Path::new(path)).ok_or(Failure::Missing)?;
-            // Stays loaded for good: plugins often leave threads behind.
-            let dll = LoadLibraryExW(&HSTRING::from(file.as_path()), None, LOAD_WITH_ALTERED_SEARCH_PATH).map_err(|_| Failure::Missing)?;
-            if let Some(init) = GetProcAddress(dll, s!("InitDll")) {
-                let init: unsafe extern "system" fn() -> bool = std::mem::transmute(init);
-                init();
-            }
-            let get = GetProcAddress(dll, s!("GetPluginFactory")).ok_or(Failure::Missing)?;
-            let get: unsafe extern "system" fn() -> *mut IPluginFactory = std::mem::transmute(get);
-            let factory = ComPtr::from_raw(get()).ok_or(Failure::Refused)?;
+            let factory = start(path)?;
 
             let host = ComWrapper::new(Host);
             let context = host.to_com_ptr::<FUnknown>().ok_or(Failure::Refused)?;
@@ -416,7 +436,7 @@ impl Vst3 {
                     let mut info: PClassInfo = std::mem::zeroed();
                     (factory.getClassInfo(i, &mut info) == kResultOk).then_some(info)
                 })
-                .find(|info| text(&info.category) == "Audio Module Class")
+                .find(|info| text(&info.category) == SOUND)
                 .ok_or(Failure::Refused)?;
 
             let component: ComPtr<IComponent> = make(&factory, &class.cid).ok_or(Failure::Refused)?;

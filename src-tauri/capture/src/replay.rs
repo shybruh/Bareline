@@ -51,6 +51,7 @@ struct Kept {
     video: VecDeque<Unit>,
     sound: [VecDeque<Packet>; TRACKS],
     error: Option<String>,
+    failures: u32,
     late: u32,
     busy: u32,
     tape: Option<Take>,
@@ -159,6 +160,8 @@ pub struct Report {
     pub seconds: f64,
     pub bytes: usize,
     pub error: Option<String>,
+    /// How often the video had to start again.
+    pub failures: u32,
     /// Pictures left out because we were late, and because the encoder was busy.
     pub late: u32,
     pub busy: u32,
@@ -191,6 +194,7 @@ impl Recorder {
                     let Err(e) = film(&target, &options, &kept, &seconds, &stop, &look, &see) else { break };
                     let mut k = kept.lock().unwrap();
                     k.error = Some(e.to_string());
+                    k.failures += 1;
                     // A recording carries on in a new file.
                     tries = if since.elapsed() > Duration::from_secs(10) { 1 } else { tries + 1 };
                     if tries > TRIES {
@@ -270,7 +274,7 @@ impl Recorder {
             _ => 0.0,
         };
         let bytes = k.video.iter().map(|u| u.data.len()).sum::<usize>() + k.sound.iter().flatten().map(|p| p.data.len()).sum::<usize>();
-        Report { format: k.format, seconds: length, bytes, error: k.error.clone(), late: k.late, busy: k.busy }
+        Report { format: k.format, seconds: length, bytes, error: k.error.clone(), failures: k.failures, late: k.late, busy: k.busy }
     }
 
     /// Everything up to this moment, or None before the first picture.

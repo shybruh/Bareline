@@ -32,9 +32,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      closeButton
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // At the end of the row instead of on the corner.
+          closeButton:
+            "static! order-last -mr-1.5 size-6! shrink-0 transform-none! rounded-md! border-0! bg-transparent! text-muted-foreground! hover:bg-accent! hover:text-foreground!",
         },
       }}
       {...props}

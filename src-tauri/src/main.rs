@@ -15,13 +15,17 @@ mod startup;
 mod tray;
 mod update;
 
+use bareline_audio::vst::kind;
 use tauri::{RunEvent, WindowEvent};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if let [_, flag, pid] = &args[..] {
+    if let [_, flag, about] = &args[..] {
         if flag == audio::GUARD {
-            return bareline_audio::guard(pid.parse().unwrap_or_default());
+            return bareline_audio::guard(about.parse().unwrap_or_default());
+        }
+        if flag == audio::KIND {
+            kind::answer(about);
         }
     }
     if let Some(code) = mic::elevated(&args) {

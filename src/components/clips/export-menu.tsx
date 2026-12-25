@@ -13,12 +13,18 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
+import { Slider } from "@/components/ui/slider"
 
 /** In MB. Discord takes 20 for free. */
 const SIZES = [20, 50, 100]
-const LARGEST = 10_000
 const OWN = "export-sizes"
+
+/** Where the slider can stop: small steps for small sizes, larger ones after. */
+const STOPS: number[] = []
+for (let mb = 5; mb <= 1000;) {
+  STOPS.push(mb)
+  mb += mb < 30 ? 1 : mb < 100 ? 5 : mb < 200 ? 10 : mb < 500 ? 25 : 100
+}
 
 export function ExportMenu({
   progress,
@@ -33,9 +39,8 @@ export function ExportMenu({
     JSON.parse(localStorage.getItem(OWN) ?? "[]")
   )
   const [asking, setAsking] = useState(false)
-  const [text, setText] = useState("")
-  const size = Number(text)
-  const valid = Number.isInteger(size) && size >= 1 && size <= LARGEST
+  const [stop, setStop] = useState(STOPS.indexOf(30))
+  const size = STOPS[stop]
 
   const keep = (sizes: number[]) => {
     localStorage.setItem(OWN, JSON.stringify(sizes))
@@ -87,46 +92,38 @@ export function ExportMenu({
           <DropdownMenuItem onSelect={() => onExport(null)}>
             Full quality
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              setText("")
-              setAsking(true)
-            }}
-          >
+          <DropdownMenuItem onSelect={() => setAsking(true)}>
             Custom size…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
       <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent aria-describedby={undefined} className="sm:max-w-72">
+        <DialogContent aria-describedby={undefined} className="sm:max-w-80">
           <DialogHeader>
             <DialogTitle>Custom size</DialogTitle>
           </DialogHeader>
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!valid) return
+          <div className="flex items-center gap-4">
+            <Slider
+              aria-label="Size"
+              aria-valuetext={`${size} MB`}
+              max={STOPS.length - 1}
+              value={[stop]}
+              onValueChange={([v]) => setStop(v)}
+            />
+            <span className="w-16 shrink-0 text-right text-base font-medium tabular-nums">
+              {size} MB
+            </span>
+          </div>
+          <Button
+            onClick={() => {
               if (![...SIZES, ...own].includes(size)) keep([...own, size])
               setAsking(false)
               onExport(size)
             }}
           >
-            <Input
-              autoFocus
-              inputMode="numeric"
-              aria-label="Size in MB"
-              value={text}
-              onChange={(e) =>
-                setText(e.target.value.replace(/\D/g, "").slice(0, 5))
-              }
-            />
-            <span className="text-muted-foreground">MB</span>
-            <Button type="submit" className="ml-2" disabled={!valid}>
-              Export
-            </Button>
-          </form>
+            Export
+          </Button>
         </DialogContent>
       </Dialog>
     </>

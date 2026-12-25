@@ -32,7 +32,7 @@
 - Game, chat, media and mic stay on separate tracks, so you can still mix them later.
 - Kills are marked on the timeline, and a few in a row can save a clip.
 - Cut the dead space between kills with one button.
-- Export to 20, 50 or 100 MB, or any size you like, and drag the file into Discord.
+- Export to 20, 50 or 100 MB, or pick a size from 5 to 1000 MB, and drag the file into Discord.
 
 Currently supported, with more games coming soon:
 

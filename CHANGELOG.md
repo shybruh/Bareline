@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.2] - 2026-12-26
 
 ### Audio
 - Instruments are left out of the plugin list

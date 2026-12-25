@@ -23,6 +23,8 @@ pub struct Movie {
     pub codec: Codec,
     pub size: (u32, u32),
     pub fps: u32,
+    /// Bits per second of the video.
+    pub rate: u32,
     pub sound: Vec<Track>,
     /// Seconds.
     pub kills: Vec<f64>,
@@ -106,7 +108,9 @@ impl Movie {
                 let size = int(kind, 40)?;
                 let pictures = int(find(table, &[b"stsz"])?, 8)?;
                 let fps = (pictures as f64 / seconds.max(0.001)).round().clamp(1.0, 240.0) as u32;
-                video = Some((codec, (size >> 16, size & 0xffff), fps));
+                let bytes: u64 = packets(table)?.iter().map(|p| p.1 as u64).sum();
+                let rate = (bytes as f64 * 8.0 / seconds.max(0.001)) as u32;
+                video = Some((codec, (size >> 16, size & 0xffff), fps, rate));
             }
             if about.get(8..12) == Some(b"soun") {
                 let name = String::from_utf8_lossy(about.get(24..).ok_or_else(bad)?).trim_end_matches('\0').to_owned();
@@ -114,8 +118,8 @@ impl Movie {
                 sound.push(Track { name, skip, packets: packets(find(t, &[b"mdia", b"minf", b"stbl"])?)? });
             }
         }
-        let (codec, size, fps) = video.ok_or_else(bad)?;
-        Ok(Self { file, seconds, codec, size, fps, sound, kills })
+        let (codec, size, fps, rate) = video.ok_or_else(bad)?;
+        Ok(Self { file, seconds, codec, size, fps, rate, sound, kills })
     }
 
     /// Which packets this stretch of the clip needs, and how many samples of

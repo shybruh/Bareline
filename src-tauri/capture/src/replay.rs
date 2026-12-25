@@ -28,7 +28,29 @@ pub struct Options {
     /// Lines, or None for as many as the game has.
     pub height: Option<u32>,
     pub fps: u32,
+    pub rate: Rate,
     pub seconds: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Rate {
+    /// This many times what looks good.
+    Times(f64),
+    /// Bits per second.
+    Fixed(u32),
+}
+
+/// As many bits per second as we ever ask for.
+pub const MOST: u32 = 200_000_000;
+
+impl Rate {
+    pub fn bits(self, codec: Codec, size: (u32, u32), fps: u32) -> u32 {
+        match self {
+            Rate::Times(t) => (bitrate(codec, size, fps) as f64 * t) as u32,
+            Rate::Fixed(bits) => bits,
+        }
+        .clamp(1_000_000, MOST)
+    }
 }
 
 /// Bits per second that look good at this size.
@@ -431,7 +453,7 @@ fn film(
     let mut screen = Screen::open(&gpu, target, options.fps)?;
     let format_for = |source: (u32, u32)| {
         let size = video_size(source, options.height);
-        Format { codec: options.codec, size, fps: options.fps, rate: bitrate(options.codec, size, options.fps) }
+        Format { codec: options.codec, size, fps: options.fps, rate: options.rate.bits(options.codec, size, options.fps) }
     };
     let mut parts: Option<(Encoder, Scaler)> = None;
     let mut shown = None;
@@ -543,6 +565,16 @@ mod tests {
         assert_eq!(video_size((1280, 960), Some(1080)), (1280, 960));
         assert_eq!(video_size((3440, 1440), Some(720)), (1720, 720));
         assert_eq!(video_size((1366, 769), None), (1366, 770));
+    }
+
+    #[test]
+    fn picks_a_rate() {
+        let full = (Codec::H264, (1920, 1080), 60);
+        let bits = |r: Rate| r.bits(full.0, full.1, full.2);
+        assert_eq!(bits(Rate::Times(1.0)), bitrate(full.0, full.1, full.2));
+        assert!((59_000_000..60_000_000).contains(&bits(Rate::Times(3.0))));
+        assert_eq!(bits(Rate::Fixed(50_000_000)), 50_000_000);
+        assert_eq!(bits(Rate::Fixed(u32::MAX)), MOST);
     }
 
     #[test]

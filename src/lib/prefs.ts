@@ -11,6 +11,9 @@ export type Prefs = {
   height: number
   fps: number
   codec: "h264" | "hevc"
+  quality: "standard" | "high" | "highest" | "custom"
+  /** Mbps, for custom. */
+  bitrate: number
   /** Empty for the usual place. */
   folder: string
   clipKey: string
@@ -35,6 +38,8 @@ let start: Prefs = {
   height: 0,
   fps: 60,
   codec: "h264",
+  quality: "standard",
+  bitrate: 50,
   folder: "",
   clipKey: "Alt+F10",
   recordKey: "Alt+F9",
@@ -50,6 +55,19 @@ let start: Prefs = {
 /** Call before the first render. */
 export async function loadPrefs() {
   if (isTauri()) start = await invoke<Prefs>("prefs_load")
+}
+
+const TIMES = { standard: 1, high: 1.75, highest: 3 }
+
+/** Mbps, the way replay.rs works it out. A game is taken to fill the screen. */
+export function mbps(p: Prefs) {
+  if (p.quality === "custom") return p.bitrate
+  const lines = Math.round(screen.height * devicePixelRatio)
+  const h = Math.min(p.height || lines, lines)
+  const w = (h * screen.width) / screen.height
+  const bits = w * h * p.fps * (p.codec === "hevc" ? 0.11 : 0.16)
+  const good = Math.min(Math.max(bits, 4e6), 80e6)
+  return Math.min((good * TIMES[p.quality]) / 1e6, 200)
 }
 
 export function usePrefs() {

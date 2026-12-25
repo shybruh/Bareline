@@ -4,10 +4,11 @@
 //! record watch <window|own> <seconds> <file> [minimize|<width>x<height>]
 //! record export <from> <to> <game,chat,media,mic> <start-end> ...
 //! record <h264|hevc> <seconds> <file> [resize]
+//! With RATE=<Mbps>, that rate and a window full of noise.
 
 use bareline_audio::tap;
 use bareline_capture::encoder::Codec;
-use bareline_capture::replay::{Options, Recorder};
+use bareline_capture::replay::{Options, Rate, Recorder};
 use bareline_capture::screen::Target;
 use bareline_capture::{now, SECOND};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::*};
@@ -48,6 +49,12 @@ fn window() {
         WINDOW.store(h.0 as isize, SeqCst);
         let dc = GetDC(Some(h));
         let mut step = 0;
+        let mut noise: Vec<u32> = std::env::var("RATE").map_or(vec![], |_| vec![0; 1280 * 1080]);
+        let mut seed = 1u32;
+        for n in &mut noise {
+            (seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5);
+            *n = seed & 0x7f7f7f;
+        }
         while !STOP.load(Relaxed) {
             let mut m = MSG::default();
             while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
@@ -57,6 +64,19 @@ fn window() {
             let _ = GetClientRect(h, &mut r);
             let white = on(now());
             FillRect(dc, &r, HBRUSH(GetStockObject(if white { WHITE_BRUSH } else { BLACK_BRUSH }).0));
+            if !noise.is_empty() {
+                let mut info = BITMAPINFO::default();
+                info.bmiHeader = BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: 1280,
+                    biHeight: 720,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    ..Default::default()
+                };
+                let from = noise[(step as usize * 7919) % (1280 * 360)..].as_ptr();
+                StretchDIBits(dc, 0, 0, 1280, 720, 0, 0, 1280, 720, Some(from as _), &info, DIB_RGB_COLORS, SRCCOPY);
+            }
             // Something that always moves, so there is always a new picture.
             step = (step + 7) % 1200;
             FillRect(dc, &RECT { left: step, top: 700, right: step + 60, bottom: 712 }, HBRUSH(GetStockObject(GRAY_BRUSH).0));
@@ -195,7 +215,7 @@ fn main() {
         for i in 0..args[1].parse().unwrap() {
             let codec = if i % 2 == 0 { Codec::H264 } else { Codec::Hevc };
             let rec =
-                Recorder::start(Target::Window(WINDOW.load(SeqCst)), Options { codec, height: None, fps: 60, seconds: 5 }, listen, |_| {});
+                Recorder::start(Target::Window(WINDOW.load(SeqCst)), Options { codec, height: None, fps: 60, rate: Rate::Times(1.0), seconds: 5 }, listen, |_| {});
             std::thread::sleep(Duration::from_millis(250 + i * 37 % 200));
             let r = rec.report();
             println!("{i} {codec:?} {:.2} s {:?}", r.seconds, r.error);
@@ -217,7 +237,7 @@ fn main() {
         }
         let target = if own { WINDOW.load(SeqCst) } else { args[1].parse().unwrap() };
         let (mut tap, listen) = tap::tap();
-        let options = Options { codec: Codec::H264, height: None, fps: 60, seconds: 60 };
+        let options = Options { codec: Codec::H264, height: None, fps: 60, rate: Rate::Times(1.0), seconds: 60 };
         let mut rec = Recorder::start(Target::Window(target), options, listen, |_| {});
         let file = std::path::PathBuf::from(&args[3]);
         let mut n = 0;
@@ -275,7 +295,7 @@ fn main() {
             std::thread::sleep(Duration::from_millis(5));
         }
         let (mut tap, listen) = tap::tap();
-        let options = Options { codec: Codec::H264, height: Some(1080), fps: 60, seconds: 5 };
+        let options = Options { codec: Codec::H264, height: Some(1080), fps: 60, rate: Rate::Times(1.0), seconds: 5 };
         let mut rec = Recorder::start(Target::Window(WINDOW.load(SeqCst)), options, listen, |_| {});
         let sound = std::thread::spawn(move || {
             let mut at = now() - 250_000;
@@ -323,6 +343,7 @@ fn main() {
         win.join().unwrap();
         return sound.join().unwrap();
     }
+    let rate = std::env::var("RATE").map_or(Rate::Times(1.0), |r| Rate::Fixed(r.parse::<u32>().unwrap() * 1_000_000));
     let codec = if args[0] == "hevc" { Codec::Hevc } else { Codec::H264 };
     let seconds: u32 = args[1].parse().unwrap();
     let win = std::thread::spawn(window);
@@ -330,7 +351,7 @@ fn main() {
         std::thread::sleep(Duration::from_millis(5));
     }
     let (mut tap, listen) = tap::tap();
-    let options = Options { codec, height: Some(1080), fps: 60, seconds };
+    let options = Options { codec, height: Some(1080), fps: 60, rate, seconds };
     let rec = Recorder::start(Target::Window(WINDOW.load(SeqCst)), options, listen, |_| {});
     rec.look(Some(bareline_capture::watch::Game::Valorant));
 

@@ -6,8 +6,6 @@ use std::sync::Mutex;
 use std::thread;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-use windows::Win32::System::Diagnostics::Debug::MessageBeep;
-use windows::Win32::UI::WindowsAndMessaging::MB_OK;
 
 /// What we have now, or empty.
 #[derive(Default)]
@@ -17,13 +15,13 @@ struct Keys(Mutex<[String; 3]>);
 const ACTIONS: [fn(&AppHandle); 3] = [
     |app| {
         if clips::save(app).is_ok() {
-            let _ = unsafe { MessageBeep(MB_OK) };
+            chime::play(chime::CLIP);
         }
     },
     clips::record,
     |app| {
         if let Some(muted) = audio::toggle_mic(app) {
-            chime::play(chime::MIC, !muted);
+            chime::play(if muted { chime::MIC_MUTED } else { chime::MIC_ON });
         }
     },
 ];

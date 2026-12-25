@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
-import type { Prefs } from "@/lib/prefs"
+import { mbps, type Prefs } from "@/lib/prefs"
 import { version, type useUpdate } from "@/lib/update"
 
 function Panel({
@@ -111,6 +111,45 @@ const KILL_CLIPS = [
   "4 kills",
   "5 kills",
 ]
+
+const QUALITY = {
+  standard: "Standard",
+  high: "High",
+  highest: "Highest",
+  custom: "Custom",
+}
+
+const size = (mb: number) =>
+  mb < 1000 ? `${Math.round(mb / 10) * 10} MB` : `${(mb / 1000).toFixed(1)} GB`
+
+/** Only counts once it is let go, since a new rate starts the replay over. */
+function Bitrate({
+  initial,
+  onChange,
+}: {
+  initial: number
+  onChange: (v: number) => void
+}) {
+  const [now, setNow] = useState(initial)
+  return (
+    <Row label="Bitrate">
+      <div className="flex w-56 items-center gap-3">
+        <Slider
+          aria-label="Bitrate"
+          min={5}
+          max={200}
+          step={5}
+          value={[now]}
+          onValueChange={([v]) => setNow(v)}
+          onValueCommit={([v]) => onChange(v)}
+        />
+        <span className="w-16 shrink-0 text-right tabular-nums">
+          {now} Mbps
+        </span>
+      </div>
+    </Row>
+  )
+}
 
 function Hotkey({
   label,
@@ -218,13 +257,20 @@ export function SettingsPage({
     if (to) setPrefs({ folder: to })
   }
 
+  const rate = mbps(prefs)
+  // The replay is kept there until it is saved.
+  const memory = prefs.replay ? (rate * prefs.clipSeconds) / 8 : 0
+
   return (
     <div className="h-full overflow-y-auto">
       <h1 className="sr-only">Settings</h1>
       <div className="mx-auto grid max-w-5xl grid-cols-2 gap-4 p-6">
         <div className="flex min-w-0 flex-col gap-4 [&>:last-child]:grow">
           <Panel title="Recording">
-            <Row label="Clip length">
+            <Row
+              label="Clip length"
+              note={memory >= 1000 ? `${size(memory)} of memory` : undefined}
+            >
               <div className="flex w-56 items-center gap-3">
                 <Slider
                   aria-label="Clip length"
@@ -265,6 +311,22 @@ export function SettingsPage({
                 }
               />
             </Row>
+            <Row label="Quality" note={`About ${size(rate * 7.5)} a minute`}>
+              <Pick
+                label="Quality"
+                options={Object.values(QUALITY)}
+                initial={QUALITY[prefs.quality]}
+                onChange={(v) =>
+                  setPrefs({ quality: v.toLowerCase() as Prefs["quality"] })
+                }
+              />
+            </Row>
+            {prefs.quality === "custom" && (
+              <Bitrate
+                initial={prefs.bitrate}
+                onChange={(bitrate) => setPrefs({ bitrate })}
+              />
+            )}
             <Row label="Folder" note={folder}>
               <Button variant="outline" onClick={pick}>
                 <FolderOpen /> Change

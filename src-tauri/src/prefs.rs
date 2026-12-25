@@ -19,6 +19,10 @@ pub struct Prefs {
     pub fps: u32,
     /// "h264" or "hevc".
     pub codec: String,
+    /// "standard", "high", "highest" or "custom".
+    pub quality: String,
+    /// Megabits per second, for "custom".
+    pub bitrate: u32,
     /// Where clips go, or empty for the usual place.
     pub folder: String,
     pub clip_key: String,
@@ -49,6 +53,8 @@ impl Default for Prefs {
             height: 0,
             fps: 60,
             codec: "h264".into(),
+            quality: "standard".into(),
+            bitrate: 50,
             folder: String::new(),
             clip_key: "Alt+F10".into(),
             record_key: "Alt+F9".into(),

@@ -11,7 +11,7 @@ use bareline_capture::encoder::Codec;
 use bareline_capture::export::export;
 use bareline_capture::game::{file_name, Window};
 use bareline_capture::reader::Movie;
-use bareline_capture::replay::{Clip, Options, Recorder};
+use bareline_capture::replay::{Clip, Options, Rate, Recorder};
 use bareline_capture::screen::Target;
 use bareline_capture::tape::{self, Desk};
 use bareline_capture::watch::Game;
@@ -183,6 +183,12 @@ fn options(p: &Prefs) -> Options {
         codec: if p.codec == "hevc" { Codec::Hevc } else { Codec::H264 },
         height: (p.height > 0).then_some(p.height),
         fps: p.fps.clamp(10, 240),
+        rate: match p.quality.as_str() {
+            "high" => Rate::Times(1.75),
+            "highest" => Rate::Times(3.0),
+            "custom" => Rate::Fixed(p.bitrate.clamp(5, 200) * 1_000_000),
+            _ => Rate::Times(1.0),
+        },
         seconds: p.clip_seconds.clamp(least, 600),
     }
 }
@@ -273,7 +279,7 @@ pub fn record(app: &AppHandle) {
             if let Some(t) = end {
                 let _ = t.join();
             }
-            chime::play(chime::RECORD, false);
+            chime::play(chime::RECORD_OFF);
         }
         Some(r) => begin(app, r),
         None => clips.want.store(true, Relaxed),
@@ -281,10 +287,9 @@ pub fn record(app: &AppHandle) {
 }
 
 fn begin(app: &AppHandle, r: &mut Running) {
-    let play = |up| drop(thread::spawn(move || chime::play(chime::RECORD, up)));
     if !room(&folder(&prefs::get(app), app)) {
         tell(app, |s| s.error = Some(FULL.into()));
-        return play(false);
+        return chime::play(chime::RECORD_OFF);
     }
     let (path, kills, done) = (app.clone(), app.clone(), app.clone());
     let game = r.name.clone();
@@ -305,7 +310,7 @@ fn begin(app: &AppHandle, r: &mut Running) {
     note(app, &format!("recording {}", r.name));
     let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
     tell(app, |s| (s.recording, s.error) = (Some(time), None));
-    play(true);
+    chime::play(chime::RECORD_ON);
 }
 
 const FULL: &str = "The disk is almost full";
@@ -408,7 +413,7 @@ fn watch(app: &AppHandle) {
                 skip(if front.path.contains('\\') { "not known as a game" } else { "not known as a game, folder hidden" });
             }
             if want {
-                chime::play(chime::RECORD, false);
+                chime::play(chime::RECORD_OFF);
             }
             continue;
         }

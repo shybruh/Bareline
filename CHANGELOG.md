@@ -7,6 +7,13 @@
 - A mark on channels whose apps have no sound in a stream
 - Less work when a channel has no effects
 
+### Clips
+- Recording quality can be set to High, Highest or a bitrate of your own, up to 200 Mbps
+- Exports without a size limit keep the quality of the recording
+
+### App
+- New sounds for saving a clip, recording, and muting the mic
+
 ## [0.1.3] - 2026-12-26
 
 ### Clips

@@ -5,7 +5,7 @@ use crate::aac::{self, BITRATE, FRAME};
 use crate::encoder::{Codec, Encoder, Format, Mf, Unit, Use};
 use crate::gpu::{Gpu, Scaler, IN_FLIGHT, VIDEO as COLORS};
 use crate::reader::Movie;
-use crate::replay::{bitrate, video_size, Clip};
+use crate::replay::{bitrate, video_size, Clip, MOST};
 use crate::sound::{Packet, Tracks, NAMES, TRACKS};
 use crate::tape::{Tape, INDEX};
 use crate::{Time, SECOND};
@@ -70,7 +70,8 @@ pub fn export(
     let kills = moved(&movie.kills, &parts);
     let source = Source { path: from, size: movie.size, fps: movie.fps };
     let Some(limit) = limit else {
-        let rate = bitrate(movie.codec, movie.size, movie.fps);
+        // No worse than it was recorded.
+        let rate = bitrate(movie.codec, movie.size, movie.fps).max(movie.rate).min(MOST);
         let format = Format { codec: movie.codec, size: movie.size, fps: movie.fps, rate };
         if parts.iter().map(|p| p.1 - p.0).sum::<Time>() > LONG {
             let done = long(&mut movie, &source, format, &parts, volumes, &kills, to, &mut progress);
@@ -84,7 +85,9 @@ pub fn export(
         return Clip::new(format, video, sound, kills).save(to).map_err(failed);
     };
     let seconds = parts.iter().map(|p| p.1 - p.0).sum::<Time>() as f64 / SECOND as f64;
-    let (mut format, sound_rate) = squeeze(movie.size, movie.fps, seconds, limit).ok_or_else(|| failed("Too long for this size"))?;
+    // H.264 needs about half as much again as HEVC.
+    let enough = if movie.codec == Codec::Hevc { movie.rate / 2 * 3 } else { movie.rate }.min(MOST);
+    let (mut format, sound_rate) = squeeze(movie.size, movie.fps, seconds, limit, enough).ok_or_else(|| failed("Too long for this size"))?;
     // Other people only hear the first track anyway.
     let (mut video, sound) = both(&mut movie, &source, format, true, &parts, volumes, (1, sound_rate), &mut progress)?;
     for _ in 0..4 {
@@ -196,8 +199,8 @@ fn both(
 }
 
 /// The picture that looks best in this many bytes, and the rate for the sound.
-/// None if it would be too bad to watch.
-fn squeeze(size: (u32, u32), fps: u32, seconds: f64, limit: u64) -> Option<(Format, u32)> {
+/// None if it would be too bad to watch. More than `enough` would be a waste.
+fn squeeze(size: (u32, u32), fps: u32, seconds: f64, limit: u64, enough: u32) -> Option<(Format, u32)> {
     let all = limit as f64 * 8.0 / seconds * 0.985;
     let sound = [192_000, 160_000, 128_000].into_iter().find(|r| *r as f64 <= all / 10.0).unwrap_or(96_000);
     let rate = all - sound as f64;
@@ -210,7 +213,7 @@ fn squeeze(size: (u32, u32), fps: u32, seconds: f64, limit: u64) -> Option<(Form
     let fits = |&((w, h), fps): &((u32, u32), u32)| rate / (w as f64 * h as f64 * fps as f64) >= 0.045;
     let (size, fps) = shapes.into_iter().find(fits).unwrap_or(shapes[shapes.len() - 1]);
     // H.264, because that plays everywhere.
-    let rate = (rate as u32).min(bitrate(Codec::H264, size, fps));
+    let rate = (rate as u32).min(bitrate(Codec::H264, size, fps).max(enough));
     Some((Format { codec: Codec::H264, size, fps, rate }, sound))
 }
 
@@ -650,7 +653,7 @@ mod tests {
 
     #[test]
     fn squeezes_into_a_size() {
-        let shape = |seconds, mb: u64| squeeze((1920, 1080), 60, seconds, mb * 1_000_000).map(|(f, s)| (f.size.1, f.fps, f.rate + s));
+        let shape = |seconds, mb: u64| squeeze((1920, 1080), 60, seconds, mb * 1_000_000, 0).map(|(f, s)| (f.size.1, f.fps, f.rate + s));
         assert_eq!(shape(10.0, 10).unwrap().0, 1080);
         assert_eq!(shape(60.0, 100).unwrap().0, 1080);
         let (h, fps, rate) = shape(60.0, 10).unwrap();

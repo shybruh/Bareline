@@ -6,6 +6,9 @@
 - Kills are marked with skulls in the list. Press one to open the clip at that kill
 - Point at a clip to see its kills, or a few moments if it has none
 - Pictures of clips fade in, and stay loaded while you scroll
+- A small card shows over a game when Bareline starts recording it
+- Another one says how many clips were captured once the game is closed. Press it to see them
+- Both can be turned off in Settings
 
 ## [0.1.4] - 2026-12-26
 

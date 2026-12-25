@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod card;
 mod chime;
 mod clips;
 mod keys;
@@ -11,6 +12,7 @@ mod mark;
 mod mic;
 mod place;
 mod prefs;
+mod session;
 mod startup;
 mod tray;
 mod update;
@@ -49,7 +51,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![audio::audio_load, audio::audio_set, audio::audio_watch, audio::audio_frames, audio::vst_scan, audio::vst_open, audio::vst_retry, mic::mic_effect, prefs::prefs_load, prefs::prefs_save, clips::clips_status, clips::clips_save, clips::clips_record, startup::startup_get, startup::startup_set, clips::clips_list, clips::clips_rename, clips::clips_delete, clips::clips_show, clips::clips_sound, clips::clips_folder, clips::clips_pick, clips::clips_export, clips::clips_drag, clips::clips_cs2, clips::clips_rocket_league, update::update_ready, update::update_look, update::update_new, update::update_install])
+        .invoke_handler(tauri::generate_handler![audio::audio_load, audio::audio_set, audio::audio_watch, audio::audio_frames, audio::vst_scan, audio::vst_open, audio::vst_retry, mic::mic_effect, prefs::prefs_load, prefs::prefs_save, clips::clips_status, clips::clips_wanted, clips::clips_save, clips::clips_record, startup::startup_get, startup::startup_set, clips::clips_list, clips::clips_rename, clips::clips_delete, clips::clips_show, clips::clips_sound, clips::clips_folder, clips::clips_pick, clips::clips_export, clips::clips_drag, clips::clips_cs2, clips::clips_rocket_league, update::update_ready, update::update_look, update::update_new, update::update_install])
         .setup(move |app| {
             audio::start(app.handle());
             prefs::start(app.handle());

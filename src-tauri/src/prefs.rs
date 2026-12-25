@@ -23,6 +23,8 @@ pub struct Prefs {
     pub quality: String,
     /// Megabits per second, for "custom".
     pub bitrate: u32,
+    /// Say when a game is being recorded, and what was saved at the end.
+    pub card: bool,
     /// Where clips go, or empty for the usual place.
     pub folder: String,
     pub clip_key: String,
@@ -55,6 +57,7 @@ impl Default for Prefs {
             codec: "h264".into(),
             quality: "standard".into(),
             bitrate: 50,
+            card: true,
             folder: String::new(),
             clip_key: "Alt+F10".into(),
             record_key: "Alt+F9".into(),

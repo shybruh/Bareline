@@ -11,7 +11,7 @@ import { Mark } from "@/components/mark"
 import { ClipsPage } from "@/components/clips/clips-page"
 import { News } from "@/components/news"
 import { SettingsPage } from "@/components/settings-page"
-import { saveClip, useClips, useRecording } from "@/lib/clips"
+import { saveClip, useClips, useRecording, useWanted } from "@/lib/clips"
 import { fmtTime } from "@/lib/mock"
 import { usePrefs } from "@/lib/prefs"
 import { useUpdate } from "@/lib/update"
@@ -63,6 +63,11 @@ export default function App() {
     setOpenId(id)
     setPage("Clips")
   }, [])
+  const viewClips = useCallback(() => {
+    setOpenId(null)
+    setPage("Clips")
+  }, [])
+  useWanted(viewClips)
   const clips = useClips(prefs.folder, viewClip)
   const recording = useRecording()
   const [news, setNews] = useState(false)

@@ -327,6 +327,11 @@ export function SettingsPage({
                 onChange={(bitrate) => setPrefs({ bitrate })}
               />
             )}
+            <Toggle
+              label="Show a card when a game starts or ends"
+              on={prefs.card}
+              onChange={(card) => setPrefs({ card })}
+            />
             <Row label="Folder" note={folder}>
               <Button variant="outline" onClick={pick}>
                 <FolderOpen /> Change

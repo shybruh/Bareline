@@ -2,7 +2,8 @@
 //! the saved clips.
 
 use crate::live::{self, Feed, News, Source};
-use crate::{audio, chime, keys, kills, prefs, tray};
+use crate::session::Sessions;
+use crate::{audio, card, chime, keys, kills, prefs, tray};
 use bareline_audio::settings::ChannelId;
 use bareline_audio::sort::Guesser;
 use bareline_audio::tap::Listen;
@@ -34,6 +35,7 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Ole::{OleInitialize, OleUninitialize, DROPEFFECT_COPY};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::IsWindow;
 
 struct Running {
     recorder: Recorder,
@@ -75,6 +77,9 @@ pub struct Clips {
     kills: Mutex<Vec<Time>>,
     /// Those that may still become a clip.
     streak: Mutex<Vec<Time>>,
+    sessions: Mutex<Sessions>,
+    /// The window should go to the clips.
+    page: AtomicBool,
     stop: AtomicBool,
 }
 
@@ -292,13 +297,14 @@ fn begin(app: &AppHandle, r: &mut Running) {
         return chime::play(chime::RECORD_OFF);
     }
     let (path, kills, done) = (app.clone(), app.clone(), app.clone());
-    let game = r.name.clone();
+    let (game, program) = (r.name.clone(), r.game.path.clone());
     r.recorder.begin(Desk {
         path: Box::new(move || place(&path, &game, "")),
         kills: Box::new(move || kills.state::<Clips>().kills.lock().unwrap().clone()),
         done: Box::new(move |file| match file {
             Ok(p) => {
                 note(&done, &format!("saved {}", p.display()));
+                done.state::<Clips>().sessions.lock().unwrap().saved(&program);
                 let _ = done.emit("recording-saved", p.to_string_lossy());
             }
             Err(e) => {
@@ -313,6 +319,35 @@ fn begin(app: &AppHandle, r: &mut Running) {
     chime::play(chime::RECORD_ON);
 }
 
+/// Shows over the game that it is being recorded.
+fn announce(app: &AppHandle, r: &Running, p: &Prefs) {
+    let taken = app.state::<Clips>().status.lock().unwrap().taken.contains(&p.clip_key);
+    let recording = r.recorder.recording();
+    let about = match p.clip_key.as_str() {
+        _ if recording => "Recording".into(),
+        "" => "Replay on".into(),
+        _ if taken => "Replay on".into(),
+        key => format!("Replay on · {key} to clip"),
+    };
+    card::show(r.game.handle, r.name.clone(), about, recording);
+}
+
+/// Says what was saved, once a game is closed.
+fn sum_up(app: &AppHandle, p: &Prefs) {
+    let clips = app.state::<Clips>();
+    // One that is still being written counts too.
+    let Ok(_one) = clips.saving.try_lock() else { return };
+    let over = clips.sessions.lock().unwrap().over(Instant::now(), |h| unsafe { IsWindow(Some(HWND(h as _))) }.as_bool());
+    for s in over.into_iter().filter(|s| p.card && s.clips > 0) {
+        let app = app.clone();
+        card::ask(format!("{} clip{} captured", s.clips, if s.clips == 1 { "" } else { "s" }), s.name, move || {
+            app.state::<Clips>().page.store(true, Relaxed);
+            let _ = app.emit("clips-wanted", ());
+            tray::show(&app);
+        });
+    }
+}
+
 const FULL: &str = "The disk is almost full";
 
 /// Starts and stops the recording as games come and go.
@@ -324,6 +359,8 @@ fn watch(app: &AppHandle) {
     let mut left: Option<String> = None;
     let mut retry: Option<Instant> = None;
     let mut replay = None;
+    // The window that the last card was for.
+    let mut announced = None;
     note(app, &format!("started {}", app.package_info().version));
     while !clips.stop.load(Relaxed) {
         thread::sleep(Duration::from_secs(1));
@@ -333,6 +370,7 @@ fn watch(app: &AppHandle) {
             note(app, if p.replay { "replay on" } else { "replay off" });
         }
         save_streak(app, &p);
+        sum_up(app, &p);
 
         // Is what we have still right?
         let mut running = clips.running.lock().unwrap();
@@ -357,6 +395,15 @@ fn watch(app: &AppHandle) {
             if report.failures != r.told {
                 note(app, &format!("video failed: {}", report.error.as_deref().unwrap_or_default()));
                 r.told = report.failures;
+            }
+            // Only once there really are pictures, and the game is looked at.
+            if failed {
+                announced = None;
+            } else if announced != Some(r.game.handle) && report.seconds > 0.0 && Window::in_front().is_some_and(|w| w.handle == r.game.handle) {
+                announced = Some(r.game.handle);
+                if p.card {
+                    announce(app, r, &p);
+                }
             }
             // New settings have to wait for the end of a recording.
             let recording = r.recorder.recording();
@@ -426,6 +473,7 @@ fn watch(app: &AppHandle) {
         };
         let name = front.name();
         note(app, &format!("watching {name}"));
+        clips.sessions.lock().unwrap().enter(&front, &name);
         let recorder = Recorder::start(Target::Window(front.handle), wanted.clone(), listen, {
             let app = app.clone();
             move |at| killed(&app, 1, at)
@@ -465,19 +513,20 @@ pub fn save(app: &AppHandle) -> Result<String, String> {
 fn write(app: &AppHandle, about: &str, pick: impl FnOnce(&Recorder) -> Option<Clip>) -> Result<String, String> {
     let clips = app.state::<Clips>();
     let _one = clips.saving.lock().unwrap();
-    let (mut clip, game) = {
+    let (mut clip, game, program) = {
         let running = clips.running.lock().unwrap();
         let r = running.as_ref().ok_or("No game is being recorded")?;
         let clip = pick(&r.recorder).ok_or("Nothing recorded yet")?;
         // To find out why a recording stutters.
         let log = app.path().app_config_dir().unwrap_or_default().join("last-recording.txt");
         let _ = std::fs::write(log, format!("{:?}", r.recorder.report()));
-        (clip, r.name.clone())
+        (clip, r.name.clone(), r.game.path.clone())
     };
     clip.mark(&clips.kills.lock().unwrap());
     let path = place(app, &game, about).map_err(|e| e.to_string())?;
     clip.save(&path).map_err(|e| e.to_string())?;
     let path = path.to_string_lossy().into_owned();
+    clips.sessions.lock().unwrap().saved(&program);
     let _ = app.emit("clip-saved", &path);
     Ok(path)
 }
@@ -518,6 +567,12 @@ fn ours(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn clips_status(clips: State<Clips>) -> Status {
     clips.status.lock().unwrap().clone()
+}
+
+/// Whether the user asked for the clips from outside the window. Only says so once.
+#[tauri::command]
+pub fn clips_wanted(clips: State<Clips>) -> bool {
+    clips.page.swap(false, Relaxed)
 }
 
 #[tauri::command]

@@ -253,6 +253,19 @@ export const saveClip = () => {
   else toast.success("Clip saved")
 }
 
+/** For the card that shows once a game is closed. It may have opened this
+ * window, so what it wants is asked for as well. */
+export function useWanted(onWanted: () => void) {
+  useEffect(() => {
+    if (!real) return
+    const look = () =>
+      void invoke<boolean>("clips_wanted").then((yes) => yes && onWanted())
+    const off = listen("clips-wanted", look)
+    void off.then(look)
+    return () => void off.then((f) => f())
+  }, [onWanted])
+}
+
 export function useRecording() {
   const [status, set] = useState<RecordingStatus>({
     game: real ? null : "Counter-Strike 2",

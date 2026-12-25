@@ -14,6 +14,8 @@ export type Prefs = {
   quality: "standard" | "high" | "highest" | "custom"
   /** Mbps, for custom. */
   bitrate: number
+  /** Say when a game is being recorded, and what was saved at the end. */
+  card: boolean
   /** Empty for the usual place. */
   folder: string
   clipKey: string
@@ -40,6 +42,7 @@ let start: Prefs = {
   codec: "h264",
   quality: "standard",
   bitrate: 50,
+  card: true,
   folder: "",
   clipKey: "Alt+F10",
   recordKey: "Alt+F9",

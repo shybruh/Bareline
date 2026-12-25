@@ -6,7 +6,7 @@ use tauri::image::Image;
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
 
 const THEME: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-const LIGHT: [u8; 3] = [0xf0, 0xf3, 0xf5];
+pub const LIGHT: [u8; 3] = [0xf0, 0xf3, 0xf5];
 const DARK: [u8; 3] = [0x0b, 0x0f, 0x11];
 const RED: [u8; 3] = [240, 50, 60];
 /// How long the bars are, in 16ths of the width. No colour is as the text.
@@ -30,7 +30,8 @@ pub fn now(size: u32, dot: bool) -> Image<'static> {
     Image::new_owned(draw(size, if light { DARK } else { LIGHT }, dot), size, size)
 }
 
-fn draw(size: u32, text: [u8; 3], dot: bool) -> Vec<u8> {
+/// Red, green, blue and how much it covers, for each pixel.
+pub fn draw(size: u32, text: [u8; 3], dot: bool) -> Vec<u8> {
     let n = size as f32;
     // Whole pixels keep the edges sharp.
     let bar = (n / 8.0).round().max(1.0);

@@ -8,6 +8,7 @@
 ### Clips
 - A recording no longer splits in two when the game's window changes size
 - Valorant kills are found in 4:3 and stretched resolutions too
+- Valorant kills are found with every agent; some, such as Yoru, were missed
 - Games are found even if their anti-cheat hides where they are installed
 - Games that Windows recognises late no longer need a restart of Bareline
 

@@ -11,8 +11,9 @@ use crate::{Time, SECOND};
 const PART: (u32, u32, u32, u32) = (1160, 90, 740, 330);
 /// Height of a row.
 const ROW: f32 = 34.0;
-/// The solid piece left of the portrait is at least this wide.
-const BLOCK: f32 = 6.0;
+/// Width of the line around the user's end of a row. Some portraits leave
+/// nothing else of the yellow behind them.
+const LINE: f32 = 2.0;
 /// Rows are always wider than this, so what is further right is a death.
 const LEAST: f32 = 200.0;
 
@@ -48,7 +49,7 @@ pub fn rows(bgra: &[u8], (w, h): (u32, u32)) -> Vec<(f32, f32)> {
         g > 150 && g - b > 35 && r - b > 20 && (r - g).abs() < 45
     };
     let (least, most) = (px(ROW * 0.82), px(ROW * 1.12));
-    let (block, long) = (px(BLOCK).max(2), px(60.0));
+    let (thick, long) = (px(LINE).max(1), px(60.0));
     let mut found: Vec<(usize, usize)> = Vec::new();
     for x in 0..w.saturating_sub(px(LEAST)) {
         let mut y = 0;
@@ -67,9 +68,9 @@ pub fn rows(bgra: &[u8], (w, h): (u32, u32)) -> Vec<(f32, f32)> {
             }
             // Edges are soft in pictures that were made bigger or smaller.
             let inner = top + px(3.0)..y - px(3.0);
-            let solid = inner.clone().all(|y| yellow(x + block - 1, y, 28) && yellow(x + block / 2, y, 28));
+            let side = inner.clone().all(|y| yellow(x + thick - 1, y, 28));
             let line = |y: usize| (x..x + long).filter(|&x| frame(x, y)).count() * 20 > long * 17;
-            if solid && (top.saturating_sub(1)..inner.start).any(line) && (inner.end..(y + 1).min(h)).any(line) {
+            if side && (top.saturating_sub(1)..inner.start).any(line) && (inner.end..(y + 1).min(h)).any(line) {
                 found.push((x, top));
             }
         }
@@ -142,13 +143,18 @@ mod tests {
             }
         }
 
-        fn row(mut self, place: usize, x: f32, kill: bool) -> Self {
+        fn row(self, place: usize, x: f32, kill: bool) -> Self {
+            self.row_of(place, x, kill, 10.0)
+        }
+
+        /// `gap` is what the portrait leaves free at the end.
+        fn row_of(mut self, place: usize, x: f32, kill: bool, gap: f32) -> Self {
             let y = 6.0 + 39.0 * place as f32;
             let end = 740.0;
             self.fill(x, y, end - x, 34.0, if kill { GREEN } else { RED });
             if kill {
                 self.fill(x, y, 70.0, 34.0, YELLOW);
-                self.fill(x + 10.0, y + 2.0, 60.0, 30.0, FACE);
+                self.fill(x + gap, y + 2.0, 70.0 - gap, 30.0, FACE);
                 self.fill(end - 100.0, y, 100.0, 34.0, RED);
             } else {
                 self.fill(end - 60.0, y, 60.0, 34.0, YELLOW);
@@ -170,6 +176,15 @@ mod tests {
             for (f, (x, y)) in found.iter().zip([(357.0, 45.0), (210.0, 123.0)]) {
                 assert!((f.0 - x).abs() < 1.5 && (f.1 - y).abs() < 1.5, "{scale}: {found:?}");
             }
+        }
+    }
+
+    #[test]
+    fn finds_portraits_that_fill_their_end() {
+        // Yoru's does.
+        for scale in [2.0 / 3.0, 1.0, 4.0 / 3.0, 2.0] {
+            let found = Screen::new(scale).row_of(1, 357.0, true, 2.0).row_of(2, 300.0, false, 2.0).rows();
+            assert_eq!(found.len(), 1, "{scale}: {found:?}");
         }
     }
 

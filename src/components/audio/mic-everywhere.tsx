@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { setMicEffect } from "@/lib/audio"
 
-/** Lets Discord and games hear the processed mic too. */
+/** Lets every app that uses the mic hear the effects. */
 export function MicEverywhere({
   state,
   device,
@@ -42,7 +42,7 @@ export function MicEverywhere({
         <Switch
           id="mic-everywhere"
           size="sm"
-          title="Discord and games hear your effects too"
+          title="Every app that uses this mic hears your effects"
           checked={state !== "off"}
           disabled={busy || device === "none"}
           onCheckedChange={(on) => void change(on)}

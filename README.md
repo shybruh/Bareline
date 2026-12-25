@@ -24,7 +24,7 @@
 
 - Channels for game, chat, media and mic. Apps are sorted into them by themselves.
 - EQ, compressor, gate, noise suppression, de-esser, limiter, reverb, pitch and more, plus your own VST plugins.
-- **All apps** on the mic channel lets Discord and games hear your mic effects, without a virtual mic.
+- Turn on **All apps** on the mic channel and everything that uses that mic hears your effects: Discord, games, OBS, your browser. There is no virtual mic to pick.
 
 ## Clips
 
@@ -76,6 +76,7 @@ They can be changed in Settings.
 - The app isn't code-signed, so SmartScreen may warn the first time (*More info → Run anyway*).
 - Updates are downloaded from GitHub in the background and installed when you press Restart. This works for the portable app too.
 - The portable app is a single file. Its settings are in `%APPDATA%\dev.bareline.desktop`.
+- **All apps** works on the mic picked in Bareline. Programs that bypass Windows' own audio, such as music software using ASIO, still get the plain mic. Built-in effects keep working when Bareline is closed, VST plugins need it open.
 - **All apps** asks for admin rights once. It adds an audio effect to your mic and lets Windows load audio effects that Microsoft hasn't signed. Turning it off, or uninstalling Bareline, puts both back. With the portable app, turn it off before you delete the file.
 
 ## Building

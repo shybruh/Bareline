@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.4] - 2026-12-26
 
 ### Audio
 - Apps can be heard when you stream them on Discord, as long as their channel has no effects and plays on Main

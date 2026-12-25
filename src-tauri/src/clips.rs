@@ -390,7 +390,7 @@ fn watch(app: &AppHandle) {
         // What the mixer says goes, because the user can change that.
         let set = audio::is_game(app, &front.exe());
         // Windows may only find out later that something is a game.
-        seen.retain(|_, (game, at)| *game || at.elapsed() < Duration::from_secs(60));
+        seen.retain(|_, (game, at)| *game || at.elapsed() < Duration::from_secs(5));
         let (guess, _) = *seen
             .entry(front.path.clone())
             .or_insert_with(|| (guesser.channel(&front.path) == Some(ChannelId::Game), Instant::now()));

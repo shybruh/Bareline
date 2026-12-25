@@ -4,6 +4,7 @@
 
 ### Clips
 - Rainbow Six Siege is found even if its anti-cheat hides where it is installed
+- Games that Windows recognises late are picked up within seconds, not minutes
 
 ### App
 - Settings are arranged in panels and fit without scrolling

@@ -185,7 +185,9 @@ struct Keeper {
 struct Name {
     exe: String,
     name: String,
+    path: String,
     guess: Option<ChannelId>,
+    guessed: Instant,
 }
 
 /// What we know about the mic effect.
@@ -208,6 +210,7 @@ const DEVICES: Duration = Duration::from_secs(2);
 /// something.
 const SCAN_UNSEEN: Duration = Duration::from_secs(15);
 const DEVICES_UNSEEN: Duration = Duration::from_secs(30);
+const GUESS_AGAIN: Duration = Duration::from_secs(10);
 /// An app that just opened sound may take a moment to settle.
 const BUSY: Duration = Duration::from_secs(2);
 
@@ -469,13 +472,19 @@ impl Keeper {
 
     fn name(&mut self, pid: u32) -> &Name {
         let guess = &mut self.guess;
-        self.names.entry(pid).or_insert_with(|| {
+        let name = self.names.entry(pid).or_insert_with(|| {
             let path = process::program(pid).unwrap_or_default();
             let file = path.rsplit('\\').next().unwrap_or_default().to_owned();
             let name = process::description(&path)
                 .unwrap_or_else(|| file.rsplit_once('.').map_or(file.clone(), |(n, _)| n.to_owned()));
-            Name { guess: guess.channel(&path), exe: file.to_lowercase(), name }
-        })
+            Name { guess: guess.channel(&path), guessed: Instant::now(), exe: file.to_lowercase(), name, path }
+        });
+        // Windows may only find out later that something is a game.
+        if name.guess.is_none() && name.guessed.elapsed() > GUESS_AGAIN {
+            name.guess = guess.channel(&name.path);
+            name.guessed = Instant::now();
+        }
+        name
     }
 
     /// Takes over the apps the user picked and lets go of all others.

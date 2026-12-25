@@ -6,6 +6,7 @@ use crate::settings::{Assigned, ChannelId, State};
 use crate::win::registry::{Key, HKEY_CURRENT_USER};
 use std::collections::HashSet;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 const CHAT: &[&str] = &[
     "discord", "discordptb", "discordcanary", "discorddevelopment", "vesktop", "legcord", "teamspeak", "ts3client_win64", "ts3client_win32",
@@ -65,8 +66,12 @@ const ENGINES: &[&str] = &["UnityPlayer.dll", "steam_api64.dll", "steam_api.dll"
 #[derive(Default)]
 pub struct Guesser {
     /// What Windows' own Game Mode has recognised as games so far.
-    known: Option<HashSet<String>>,
+    known: HashSet<String>,
+    read: Option<Instant>,
 }
+
+/// How long to go without looking for new ones.
+const FRESH: Duration = Duration::from_secs(4);
 
 impl Guesser {
     pub fn channel(&mut self, path: &str) -> Option<ChannelId> {
@@ -79,11 +84,12 @@ impl Guesser {
 
     fn known(&mut self, path: &str) -> bool {
         let path = path.to_lowercase();
-        if self.known.as_ref().is_some_and(|k| is_among(k, &path)) {
-            return true;
-        }
         // A new game may have been added since.
-        is_among(self.known.insert(games_windows_knows()), &path)
+        if !is_among(&self.known, &path) && self.read.is_none_or(|t| t.elapsed() > FRESH) {
+            self.known = games_windows_knows();
+            self.read = Some(Instant::now());
+        }
+        is_among(&self.known, &path)
     }
 }
 
@@ -153,7 +159,7 @@ mod tests {
 
     #[test]
     fn sorts_the_usual_suspects() {
-        let mut g = Guesser { known: Some(HashSet::new()) };
+        let mut g = Guesser { known: HashSet::new(), read: Some(Instant::now()) };
         let mut at = |p: &str| g.channel(p);
         assert_eq!(at(r"C:\Users\a\AppData\Local\Discord\app-1.0.9\Discord.exe"), Some(ChannelId::Chat));
         assert_eq!(at(r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"), Some(ChannelId::Media));
@@ -179,6 +185,15 @@ mod tests {
         assert!(!is_among(&known, r"c:\elsewhere\game.exe"));
         assert!(!is_among(&known, "me.exe"));
         assert!(!is_among(&known, ""));
+    }
+
+    #[test]
+    fn finds_out_later_that_something_is_a_game() {
+        let mut g = Guesser { known: HashSet::new(), read: Some(Instant::now()) };
+        let path = r"C:\Tools\something.exe";
+        assert_eq!(g.channel(path), None);
+        g.known.insert(path.to_lowercase());
+        assert_eq!(g.channel(path), Some(ChannelId::Game));
     }
 
     #[test]

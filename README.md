@@ -20,13 +20,6 @@
   <img src="docs/audio.png" alt="The mixer with an EQ" width="820">
 </p>
 
-<table>
-  <tr>
-    <td><img src="docs/clips.png" alt="Clips"></td>
-    <td><img src="docs/editor.png" alt="The clip editor"></td>
-  </tr>
-</table>
-
 ## Audio
 
 - Channels for game, chat, media and mic. Apps are sorted into them by themselves.

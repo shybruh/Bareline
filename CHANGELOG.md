@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.5] - 2026-12-27
 
 ### Clips
 - Kills are marked with skulls in the list. Press one to open the clip at that kill

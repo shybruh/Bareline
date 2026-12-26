@@ -2,10 +2,14 @@ import { useRef, useState } from "react"
 import { clamp } from "@/lib/dsp"
 
 // Height of the effects. The mixer takes whatever is left.
+// In sixteenths of a rem, so that they grow with the layout.
 const START = 336
 const MIN = 290
 const MAX = 420
 const MIN_TOP = 176
+
+const pixels = () =>
+  parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
 
 /** Two stacked panes with a draggable divider. Double-click resets it. */
 export function Split({
@@ -22,7 +26,10 @@ export function Split({
       clamp(
         h,
         MIN,
-        Math.max(MIN, Math.min(MAX, box.current!.clientHeight - MIN_TOP))
+        Math.max(
+          MIN,
+          Math.min(MAX, box.current!.clientHeight / pixels() - MIN_TOP)
+        )
       )
     )
 
@@ -39,7 +46,10 @@ export function Split({
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId))
-            set(box.current!.getBoundingClientRect().bottom - e.clientY)
+            set(
+              (box.current!.getBoundingClientRect().bottom - e.clientY) /
+                pixels()
+            )
         }}
         onDoubleClick={() => setHeight(START)}
         onKeyDown={(e) => {
@@ -47,7 +57,7 @@ export function Split({
           if (e.key === "ArrowDown") set(height - 16)
         }}
       />
-      <div className="flex shrink-0" style={{ height }}>
+      <div className="flex shrink-0" style={{ height: `${height / 16}rem` }}>
         {bottom}
       </div>
     </div>

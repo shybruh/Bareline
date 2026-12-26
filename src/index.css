@@ -143,6 +143,10 @@
   html.dark {
     color-scheme: dark;
   }
+  /* Every size is in rem, so this makes room everywhere. */
+  html.standard {
+    font-size: 112.5%;
+  }
   body {
     overflow: auto hidden;
     user-select: none;

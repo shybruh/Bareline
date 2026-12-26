@@ -123,7 +123,7 @@ function ClipCard({
                 >
                   <KillIcon of={clip} className="size-4" />
                   {count > 1 && (
-                    <span className="absolute -top-2 -right-1.5 text-[11px] font-bold text-white tabular-nums [text-shadow:0_0_3px_black,0_0_3px_black]">
+                    <span className="absolute -top-2 -right-1.5 text-[0.6875rem] font-bold text-white tabular-nums [text-shadow:0_0_3px_black,0_0_3px_black]">
                       {count}
                     </span>
                   )}

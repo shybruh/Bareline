@@ -29,7 +29,7 @@ export function Pick({
       <SelectTrigger
         aria-label={label}
         className={cn(
-          "h-6! min-w-0 gap-1 border-transparent bg-well px-1.5 text-xs dark:bg-well dark:hover:bg-muted [&_svg]:size-3",
+          "h-6! min-w-0 gap-1 border-transparent bg-well px-1.5 text-xs *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate dark:bg-well dark:hover:bg-muted [&_svg]:size-3",
           className
         )}
       >

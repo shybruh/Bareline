@@ -62,7 +62,7 @@ export function Fader({
         ))}
       </Slider.Track>
       <div
-        className="pointer-events-none absolute inset-y-1.5 left-7 w-7 text-[10px] text-muted-foreground tabular-nums"
+        className="pointer-events-none absolute inset-y-1.5 left-7 w-7 text-[0.625rem] text-muted-foreground tabular-nums"
         aria-hidden
       >
         {TICKS.map((v) => (

@@ -179,7 +179,7 @@ export function EqEditor({
           <svg
             width={w}
             height={h}
-            className="absolute inset-0 text-[10px] tabular-nums"
+            className="absolute inset-0 text-[0.625rem] tabular-nums"
             aria-hidden
           >
             <path ref={live} fill={color} opacity={0.1} />
@@ -238,7 +238,7 @@ export function EqEditor({
               aria-label={`Band ${i + 1}, ${TYPES[b.type]}, ${fmtHz(b.freq)}${hasGain(b.type) ? `, ${fmtDb(b.gain)}` : ""}`}
               aria-pressed={band?.id === b.id}
               className={cn(
-                "absolute grid size-5 -translate-1/2 cursor-grab touch-none place-items-center rounded-full border-[1.5px] bg-well text-[11px] font-semibold tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/60 active:cursor-grabbing",
+                "absolute grid size-5 -translate-1/2 cursor-grab touch-none place-items-center rounded-full border-[1.5px] bg-well text-[0.6875rem] font-semibold tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/60 active:cursor-grabbing",
                 !b.on && "opacity-50"
               )}
               style={{
@@ -287,7 +287,7 @@ export function EqEditor({
               aria-pressed={band?.id === b.id}
               onClick={() => setSelected(b.id)}
               className={cn(
-                "size-6 rounded-sm bg-secondary text-[11px] font-semibold tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+                "size-6 rounded-sm bg-secondary text-[0.6875rem] font-semibold tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
                 !b.on && "opacity-50"
               )}
               style={

@@ -91,7 +91,7 @@ export function AddEffect({
     >
       <span className="mr-auto truncate">{x.name}</span>
       {x.tag && (
-        <span className="text-[10px] text-muted-foreground">{x.tag}</span>
+        <span className="text-[0.625rem] text-muted-foreground">{x.tag}</span>
       )}
     </div>
   )

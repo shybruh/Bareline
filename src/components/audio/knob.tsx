@@ -74,7 +74,7 @@ export function Knob({
   return (
     <div
       className={cn(
-        "flex w-16 flex-col items-center text-[11px] leading-4",
+        "flex w-16 flex-col items-center text-[0.6875rem] leading-4",
         disabled && "pointer-events-none opacity-35"
       )}
     >

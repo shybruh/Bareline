@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### App
+- A Standard layout with bigger text and more room. Pick it in Settings
+
 ## [0.1.5] - 2026-12-27
 
 ### Clips

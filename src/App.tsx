@@ -85,7 +85,10 @@ function useSlide(order: string) {
 export default function App() {
   const maximized = useMaximized()
   const [prefs, setPrefs] = usePrefs()
-  const { theme, replay, firstTab } = prefs
+  const { theme, layout, replay, firstTab } = prefs
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("standard", layout === "Standard")
+  }, [layout])
   const [page, setPage] = useState<Page>(firstTab)
   const pages: Page[] =
     firstTab === "Clips"
@@ -115,14 +118,14 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <div className="flex h-dvh min-w-[64rem] flex-col">
+      <div className="flex h-dvh min-w-[1024px] flex-col">
         <header
           data-tauri-drag-region
           className="flex h-12 shrink-0 items-center border-b bg-well pl-4"
         >
           <span
             data-tauri-drag-region
-            className="mr-6 flex items-center gap-2 text-[17px] tracking-tight"
+            className="mr-6 flex items-center gap-2 text-[1.0625rem] tracking-tight"
           >
             <Mark className="pointer-events-none size-4" />
             <span className="pointer-events-none">

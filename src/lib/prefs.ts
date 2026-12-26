@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 export type Prefs = {
   theme: "Dark" | "Light"
+  layout: "Compact" | "Standard"
   /** Also the one Bareline opens on. */
   firstTab: "Audio" | "Clips"
   closeToTray: boolean
@@ -36,6 +37,7 @@ export type Prefs = {
 
 let start: Prefs = {
   theme: "Dark",
+  layout: "Compact",
   firstTab: "Audio",
   closeToTray: true,
   replay: true,

@@ -52,7 +52,7 @@ function IO({
   onChange: (v: string) => void
 }) {
   return (
-    <div className="flex shrink-0 flex-col gap-0.5 text-[11px] text-muted-foreground">
+    <div className="flex shrink-0 flex-col gap-0.5 text-[0.6875rem] text-muted-foreground">
       {label}
       <Pick
         label={`${of} ${label.toLowerCase()}`}

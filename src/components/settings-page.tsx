@@ -347,6 +347,14 @@ export function SettingsPage({
                 onChange={(v) => setPrefs({ theme: v as Prefs["theme"] })}
               />
             </Row>
+            <Row label="Layout">
+              <Pick
+                label="Layout"
+                options={["Compact", "Standard"]}
+                initial={prefs.layout}
+                onChange={(v) => setPrefs({ layout: v as Prefs["layout"] })}
+              />
+            </Row>
             <Row label="First tab">
               <Pick
                 label="First tab"

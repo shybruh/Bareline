@@ -72,8 +72,14 @@ type Mix = Record<ChannelId, { volume: number; muted: boolean }>
 const BARS = 420
 
 /** Heights in the timeline, in full screen and otherwise. */
-const SMALL = { "--film": "28px", "--lane": "14px" } as React.CSSProperties
-const NORMAL = { "--film": "40px", "--lane": "24px" } as React.CSSProperties
+const SMALL = {
+  "--film": "1.75rem",
+  "--lane": "0.875rem",
+} as React.CSSProperties
+const NORMAL = {
+  "--film": "2.5rem",
+  "--lane": "1.5rem",
+} as React.CSSProperties
 
 /** Waveform for one stretch of the clip. `view` is how many seconds the timeline shows. */
 const Wave = memo(function Wave({
@@ -598,7 +604,7 @@ export function ClipEditor({
         >
           {playing ? <Pause /> : <Play />}
         </Button>
-        <span className="w-28 px-2 text-sm tabular-nums">
+        <span className="min-w-28 shrink-0 px-2 text-sm whitespace-nowrap tabular-nums">
           {fmtTime(playhead, true)}
           <span className="text-muted-foreground">
             {" "}
@@ -649,11 +655,12 @@ export function ClipEditor({
           </Tooltip>
         ))}
 
-        <div className="ml-1 flex items-center gap-2 text-muted-foreground">
-          <ZoomIn className="size-4" />
+        {/* The sliders give way when it gets tight. */}
+        <div className="ml-1 flex min-w-0 items-center gap-2 text-muted-foreground">
+          <ZoomIn className="size-4 shrink-0" />
           <Slider
             aria-label="Zoom"
-            className="w-16 xl:w-20"
+            className="w-16 min-w-8 xl:w-20"
             min={0}
             max={1}
             step={0.01}
@@ -662,16 +669,16 @@ export function ClipEditor({
           />
         </div>
 
-        <div className="ml-auto flex items-center gap-5">
+        <div className="ml-auto flex min-w-0 items-center gap-5">
           {(["Before", "After"] as const).map((label, i) => (
             <div
               key={label}
-              className="flex items-center gap-2.5 text-xs text-muted-foreground"
+              className="flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground"
             >
               {label}
               <Slider
                 aria-label={`Seconds ${label.toLowerCase()} each kill`}
-                className="w-16 xl:w-20"
+                className="w-16 min-w-8 xl:w-20"
                 min={0.5}
                 max={10}
                 step={0.5}
@@ -680,7 +687,7 @@ export function ClipEditor({
                   changePad(i ? [pad[0], v] : [v, pad[1]])
                 }
               />
-              <span className="w-8 text-foreground tabular-nums">
+              <span className="w-8 shrink-0 text-foreground tabular-nums">
                 {pad[i]}s
               </span>
             </div>
@@ -720,7 +727,7 @@ export function ClipEditor({
                 key={id}
                 className={cn(
                   "mr-3 flex h-(--lane) items-center gap-2",
-                  big ? "text-[11px]" : "text-xs",
+                  big ? "text-[0.6875rem]" : "text-xs",
                   muted && "text-muted-foreground"
                 )}
               >
@@ -778,7 +785,7 @@ export function ClipEditor({
         >
           <div
             className={cn(
-              "relative h-5 text-[11px] text-muted-foreground tabular-nums",
+              "relative h-5 text-[0.6875rem] text-muted-foreground tabular-nums",
               hide
             )}
           >

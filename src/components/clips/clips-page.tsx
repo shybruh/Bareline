@@ -35,7 +35,7 @@ function marks(clip: Clip) {
   const all: { at: number; count: number }[] = []
   for (const k of [...clip.kills].sort((a, b) => a - b)) {
     const last = all[all.length - 1]
-    if (last && (k - last.at) / clip.length < 0.065) last.count++
+    if (last && (k - last.at) / clip.length < 0.072) last.count++
     else all.push({ at: k, count: 1 })
   }
   return all
@@ -118,10 +118,10 @@ function ClipCard({
                   onPointerLeave={() => setKill(null)}
                   onFocus={() => setKill(at)}
                   onBlur={() => setKill(null)}
-                  className="pointer-events-auto absolute top-1/2 grid size-5 -translate-1/2 place-items-center rounded-full bg-white text-black shadow-md outline-none hover:z-1 hover:scale-120 focus-visible:z-1 focus-visible:ring-3 focus-visible:ring-ring/60"
+                  className="pointer-events-auto absolute top-1/2 grid size-5.5 -translate-1/2 place-items-center rounded-full bg-white text-black shadow-md outline-none hover:z-1 hover:scale-120 focus-visible:z-1 focus-visible:ring-3 focus-visible:ring-ring/60"
                   style={{ left: `${(at / clip.length) * 100}%` }}
                 >
-                  <KillIcon of={clip} className="size-3.5" />
+                  <KillIcon of={clip} className="size-4" />
                   {count > 1 && (
                     <span className="absolute -top-2 -right-1.5 text-[11px] font-bold text-white tabular-nums [text-shadow:0_0_3px_black,0_0_3px_black]">
                       {count}

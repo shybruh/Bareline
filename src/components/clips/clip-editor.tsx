@@ -900,10 +900,10 @@ export function ClipEditor({
                     data-gap
                     aria-label={`Go to ${killName(clip)} at ${fmtTime(k, true)}`}
                     onClick={() => seek(Math.max(0, k - 1))}
-                    className="pointer-events-auto absolute top-1/2 grid size-5 -translate-1/2 place-items-center rounded-full bg-foreground text-background shadow-md outline-none hover:scale-110 focus-visible:ring-3 focus-visible:ring-ring/60"
+                    className="pointer-events-auto absolute top-1/2 grid size-5.5 -translate-1/2 place-items-center rounded-full bg-white text-black shadow-md outline-none hover:scale-110 focus-visible:ring-3 focus-visible:ring-ring/60"
                     style={{ left: pct(place(k)!) }}
                   >
-                    <KillIcon of={clip} className="size-3.5" />
+                    <KillIcon of={clip} className="size-4" />
                   </button>
                 ))}
             </div>

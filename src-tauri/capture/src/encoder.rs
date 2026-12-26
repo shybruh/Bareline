@@ -27,6 +27,13 @@ pub struct Format {
     pub rate: u32,
 }
 
+impl Format {
+    pub fn label(&self) -> String {
+        let codec = if self.codec == Codec::H264 { "H.264" } else { "HEVC" };
+        format!("{}x{} {codec}, {} fps, {} Mbps", self.size.0, self.size.1, self.fps, self.rate / 1_000_000)
+    }
+}
+
 /// How an encoder will be used.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Use {
@@ -82,28 +89,54 @@ fn pair(a: u32, b: u32) -> u64 {
     (a as u64) << 32 | b as u64
 }
 
+fn kind(codec: Codec) -> GUID {
+    match codec {
+        Codec::H264 => MFVideoFormat_H264,
+        Codec::Hevc => MFVideoFormat_HEVC,
+    }
+}
+
+/// Every encoder on a graphics card that makes this kind of video.
+unsafe fn find(kind: GUID) -> Result<Vec<IMFActivate>> {
+    let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_NV12 };
+    let output = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: kind };
+    let (mut found, mut count) = (std::ptr::null_mut(), 0);
+    MFTEnumEx(
+        MFT_CATEGORY_VIDEO_ENCODER,
+        MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER,
+        Some(&input),
+        Some(&output),
+        &mut found,
+        &mut count,
+    )?;
+    let all: Vec<IMFActivate> = std::slice::from_raw_parts_mut(found, count as usize).iter_mut().filter_map(|a| a.take()).collect();
+    CoTaskMemFree(Some(found as _));
+    Ok(all)
+}
+
+unsafe fn name(a: &IMFActivate) -> String {
+    let mut name = [0u16; 128];
+    let mut len = 0;
+    let _ = a.GetString(&MFT_FRIENDLY_NAME_Attribute, &mut name, Some(&mut len));
+    String::from_utf16_lossy(&name[..len as usize])
+}
+
+/// Names of all encoders for this codec, whether they work or not.
+pub fn names(codec: Codec) -> Vec<String> {
+    let look = || unsafe {
+        let _mf = Mf::start()?;
+        Result::Ok(find(kind(codec))?.iter().map(|a| name(a)).collect())
+    };
+    look().unwrap_or_default()
+}
+
 impl Encoder {
     /// With a full picture every `gap` seconds.
     pub fn new(gpu: &Gpu, format: Format, gap: u32, how: Use) -> Result<Self> {
         unsafe {
             let mf = Mf::start()?;
-            let kind = match format.codec {
-                Codec::H264 => MFVideoFormat_H264,
-                Codec::Hevc => MFVideoFormat_HEVC,
-            };
-            let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_NV12 };
-            let output = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: kind };
-            let (mut found, mut count) = (std::ptr::null_mut(), 0);
-            MFTEnumEx(
-                MFT_CATEGORY_VIDEO_ENCODER,
-                MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER,
-                Some(&input),
-                Some(&output),
-                &mut found,
-                &mut count,
-            )?;
-            let all: Vec<IMFActivate> = std::slice::from_raw_parts_mut(found, count as usize).iter_mut().filter_map(|a| a.take()).collect();
-            CoTaskMemFree(Some(found as _));
+            let kind = kind(format.codec);
+            let all = find(kind)?;
 
             let (mut token, mut manager) = (0, None);
             MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
@@ -115,9 +148,6 @@ impl Encoder {
             for a in all {
                 match Self::set_up(&a, &manager, format, gap, how, kind) {
                     Ok(mft) => {
-                        let mut name = [0u16; 128];
-                        let mut len = 0;
-                        let _ = a.GetString(&MFT_FRIENDLY_NAME_Attribute, &mut name, Some(&mut len));
                         return Ok(Self {
                             events: mft.cast()?,
                             api: mft.cast().ok(),
@@ -128,7 +158,7 @@ impl Encoder {
                             drained: false,
                             last: 0,
                             header: Vec::new(),
-                            name: String::from_utf16_lossy(&name[..len as usize]),
+                            name: name(&a),
                             _manager: manager,
                             _mf: mf,
                         });

@@ -8,7 +8,7 @@ use bareline_audio::settings::ChannelId;
 use bareline_audio::sort::Guesser;
 use bareline_audio::tap::Listen;
 use bareline_audio::win::init_thread;
-use bareline_capture::encoder::Codec;
+use bareline_capture::encoder::{Codec, Format};
 use bareline_capture::export::export;
 use bareline_capture::game::{file_name, Window};
 use bareline_capture::reader::Movie;
@@ -44,6 +44,8 @@ struct Running {
     options: Options,
     /// How many failures were written down.
     told: u32,
+    /// The video that was last written down.
+    video: Option<Format>,
     /// What the game itself tells.
     feed: Option<Feed>,
 }
@@ -393,8 +395,12 @@ fn watch(app: &AppHandle) {
             let failed = !r.recorder.alive();
             let report = r.recorder.report();
             if report.failures != r.told {
-                note(app, &format!("video failed: {}", report.error.as_deref().unwrap_or_default()));
+                note(app, &format!("video failed: {} ({})", report.error.as_deref().unwrap_or_default(), report.with));
                 r.told = report.failures;
+            }
+            if let Some(f) = report.format.filter(|_| report.format != r.video) {
+                note(app, &format!("video is {} ({})", f.label(), report.with));
+                r.video = Some(f);
             }
             // Only once there really are pictures, and the game is looked at.
             if failed {
@@ -478,7 +484,7 @@ fn watch(app: &AppHandle) {
             let app = app.clone();
             move |at| killed(&app, 1, at)
         });
-        let r = running.insert(Running { recorder, game: front, name: name.clone(), options: wanted, told: 0, feed: None });
+        let r = running.insert(Running { recorder, game: front, name: name.clone(), options: wanted, told: 0, video: None, feed: None });
         tell(app, |s| (s.game, s.error) = (Some(name), None));
         if want {
             begin(app, r);
@@ -706,7 +712,10 @@ pub async fn clips_export(app: AppHandle, path: String, parts: Vec<(f64, f64)>, 
                 let _ = to.send(p);
             }
         };
-        export(&from, &out, &parts, volumes.map(|v| v.clamp(0.0, 4.0)), limit.map(|mb| mb as u64 * 1_000_000), tell).map_err(|e| e.message())?;
+        export(&from, &out, &parts, volumes.map(|v| v.clamp(0.0, 4.0)), limit.map(|mb| mb as u64 * 1_000_000), tell).map_err(|e| {
+            note(&app, &format!("export failed: {e}"));
+            e.message()
+        })?;
         Ok(out.to_string_lossy().into_owned())
     })
     .await

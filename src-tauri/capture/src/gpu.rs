@@ -40,6 +40,21 @@ impl Gpu {
             Ok(Self { device, context })
         }
     }
+
+    /// The graphics card and its driver, to tell problems apart.
+    pub fn name(&self) -> String {
+        let read = || unsafe {
+            let card = self.device.cast::<IDXGIDevice>()?.GetAdapter()?;
+            let text = card.GetDesc()?.Description;
+            let len = text.iter().position(|c| *c == 0).unwrap_or(text.len());
+            let name = String::from_utf16_lossy(&text[..len]).trim().to_owned();
+            Result::Ok(match card.CheckInterfaceSupport(&IDXGIDevice::IID) {
+                Ok(v) => format!("{name}, driver {}.{}.{}.{}", v >> 48 & 0xffff, v >> 32 & 0xffff, v >> 16 & 0xffff, v & 0xffff),
+                Err(_) => name,
+            })
+        };
+        read().unwrap_or_else(|_| "unknown graphics card".into())
+    }
 }
 
 /// How many pictures may be on their way through the encoder.

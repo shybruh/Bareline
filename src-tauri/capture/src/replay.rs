@@ -1,7 +1,7 @@
 //! Keeps the last while of a game in memory, compressed, ready to be saved.
 
 use crate::aac;
-use crate::encoder::{Codec, Encoder, Format, Unit, Use};
+use crate::encoder::{self, Codec, Encoder, Format, Unit, Use};
 use crate::gpu::{Gpu, Scaler, QUEUE, SCREEN};
 use crate::screen::{Screen, Target};
 use crate::sound::{Packet, Tracks, NAMES, TRACKS};
@@ -73,6 +73,7 @@ struct Kept {
     video: VecDeque<Unit>,
     sound: [VecDeque<Packet>; TRACKS],
     error: Option<String>,
+    with: String,
     failures: u32,
     late: u32,
     busy: u32,
@@ -182,6 +183,8 @@ pub struct Report {
     pub seconds: f64,
     pub bytes: usize,
     pub error: Option<String>,
+    /// The graphics card and its encoder.
+    pub with: String,
     /// How often the video had to start again.
     pub failures: u32,
     /// Pictures left out because we were late, and because the encoder was busy.
@@ -296,7 +299,7 @@ impl Recorder {
             _ => 0.0,
         };
         let bytes = k.video.iter().map(|u| u.data.len()).sum::<usize>() + k.sound.iter().flatten().map(|p| p.data.len()).sum::<usize>();
-        Report { format: k.format, seconds: length, bytes, error: k.error.clone(), failures: k.failures, late: k.late, busy: k.busy }
+        Report { format: k.format, seconds: length, bytes, error: k.error.clone(), with: k.with.clone(), failures: k.failures, late: k.late, busy: k.busy }
     }
 
     /// Everything up to this moment, or None before the first picture.
@@ -450,6 +453,14 @@ fn film(
 ) -> Result<()> {
     bareline_audio::win::process::audio_priority();
     let gpu = Gpu::new(true)?;
+    let card = gpu.name();
+    {
+        // After a failure, what failed says more.
+        let mut k = kept.lock().unwrap();
+        if k.with.is_empty() {
+            k.with = card.clone();
+        }
+    }
     let mut screen = Screen::open(&gpu, target, options.fps)?;
     let format_for = |source: (u32, u32)| {
         let size = video_size(source, options.height);
@@ -516,12 +527,18 @@ fn film(
                 drop(parts.take());
                 changed = None;
                 // Clips can only start on a full picture, so have many.
-                let encoder = Encoder::new(&gpu, wanted, 1, Use::default())?;
+                let encoder = Encoder::new(&gpu, wanted, 1, Use::default()).inspect_err(|_| {
+                    let tried = encoder::names(wanted.codec).join(" and ");
+                    let tried = if tried.is_empty() { "no encoder".into() } else { format!("tried {tried}") };
+                    kept.lock().unwrap().with = format!("{card}, {tried} for {}", wanted.label());
+                })?;
+                let with = format!("{card}, {}", encoder.name);
                 parts = Some((encoder, Scaler::new(&gpu, picture.size, wanted.size, options.fps, SCREEN)?));
                 let mut k = kept.lock().unwrap();
                 k.cut();
                 k.video.clear();
                 k.format = Some(wanted);
+                k.with = with;
             }
             let (encoder, scaler) = parts.as_mut().expect("made above");
             if scaler.source() != picture.size {

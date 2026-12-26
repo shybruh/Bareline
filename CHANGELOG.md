@@ -9,6 +9,7 @@
 - A small card shows over a game when Bareline starts recording it
 - Another one says how many clips were captured once the game is closed. Press it to see them
 - Both can be turned off in Settings
+- `recording.log` names the graphics card and encoder, and why an export failed
 
 ## [0.1.4] - 2026-12-26
 

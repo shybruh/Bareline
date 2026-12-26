@@ -347,6 +347,14 @@ export function SettingsPage({
                 onChange={(v) => setPrefs({ theme: v as Prefs["theme"] })}
               />
             </Row>
+            <Row label="First tab">
+              <Pick
+                label="First tab"
+                options={["Audio", "Clips"]}
+                initial={prefs.firstTab}
+                onChange={(v) => setPrefs({ firstTab: v as Prefs["firstTab"] })}
+              />
+            </Row>
             <Toggle
               label="Start with Windows"
               on={startup}

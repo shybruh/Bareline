@@ -11,6 +11,9 @@
 - Both can be turned off in Settings
 - `recording.log` names the graphics card and encoder, and why an export failed
 
+### App
+- Clips can be the first tab, and the one Bareline opens on. Pick it in Settings
+
 ## [0.1.4] - 2026-12-26
 
 ### Audio

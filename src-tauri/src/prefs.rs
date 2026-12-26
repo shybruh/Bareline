@@ -10,6 +10,8 @@ use tauri::{AppHandle, Manager, State};
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
     pub theme: String,
+    /// "Audio" or "Clips".
+    pub first_tab: String,
     pub close_to_tray: bool,
     /// Keep the last moments of a game ready to be saved.
     pub replay: bool,
@@ -49,6 +51,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             theme: "Dark".into(),
+            first_tab: "Audio".into(),
             close_to_tray: true,
             replay: true,
             clip_seconds: 60,

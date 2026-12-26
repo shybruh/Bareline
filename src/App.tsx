@@ -1,4 +1,11 @@
-import { Activity, useCallback, useEffect, useState } from "react"
+import {
+  Activity,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { Circle, Copy, Minus, Square, X } from "lucide-react"
 import { isTauri } from "@tauri-apps/api/core"
 import { getCurrentWindow } from "@tauri-apps/api/window"
@@ -24,8 +31,7 @@ const WINDOW_BUTTONS = [
   ["Close", X, "close"],
 ] as const
 
-const PAGES = ["Audio", "Clips", "Settings"] as const
-type Page = (typeof PAGES)[number]
+type Page = "Audio" | "Clips" | "Settings"
 
 /** Counts up while recording. */
 function Since({ start }: { start: number }) {
@@ -52,11 +58,40 @@ function useMaximized() {
   return maximized
 }
 
+/** Slides the tabs to their new places when their order changes. */
+function useSlide(order: string) {
+  const nav = useRef<HTMLElement>(null)
+  const places = useRef(new Map<Element, number>())
+  const last = useRef(order)
+  // Every time, since the font can move them too.
+  useLayoutEffect(() => {
+    const same = last.current === order
+    last.current = order
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches
+    for (const tab of nav.current!.children as Iterable<HTMLElement>) {
+      const before = places.current.get(tab)
+      const now = tab.offsetLeft
+      places.current.set(tab, now)
+      if (same || still || before === undefined || before === now) continue
+      tab.animate(
+        [{ transform: `translateX(${before - now}px)` }, { transform: "none" }],
+        { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      )
+    }
+  })
+  return nav
+}
+
 export default function App() {
   const maximized = useMaximized()
-  const [page, setPage] = useState<Page>("Audio")
   const [prefs, setPrefs] = usePrefs()
-  const { theme, replay } = prefs
+  const { theme, replay, firstTab } = prefs
+  const [page, setPage] = useState<Page>(firstTab)
+  const pages: Page[] =
+    firstTab === "Clips"
+      ? ["Clips", "Audio", "Settings"]
+      : ["Audio", "Clips", "Settings"]
+  const nav = useSlide(firstTab)
   /** The clip in the editor. */
   const [openId, setOpenId] = useState<string | null>(null)
   const viewClip = useCallback((id: string) => {
@@ -95,8 +130,8 @@ export default function App() {
               <span className="font-light">line</span>
             </span>
           </span>
-          <nav className="flex h-full" aria-label="Pages">
-            {PAGES.map((p) => (
+          <nav ref={nav} className="flex h-full" aria-label="Pages">
+            {pages.map((p) => (
               <button
                 key={p}
                 type="button"
